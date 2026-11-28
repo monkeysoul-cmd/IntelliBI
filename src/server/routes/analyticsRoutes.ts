@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { getDb } from '../db/pglite.ts';
 import { requireAuth, type AuthRequest } from '../core/auth.ts';
 import { config } from '../core/config.ts';
+import { formatGeminiError } from '../core/gemini.ts';
 import { runAnalyticsWorkflow } from '../graph/stateGraph.ts';
 import type { ConversationTurn, GraphStreamEvent } from '../agents/types.ts';
 
@@ -135,6 +136,18 @@ function formatWorkflowResponse(
   };
 }
 
+function logAnalyticsFailure(
+  context: string,
+  formatted: { statusCode: number; message: string },
+  err: unknown
+): void {
+  if (formatted.statusCode >= 500 && formatted.statusCode !== 503) {
+    console.error(`${context}:`, err);
+  } else {
+    console.warn(`${context} (${formatted.statusCode}): ${formatted.message}`);
+  }
+}
+
 router.post('/query', aiRateLimiter, async (req: AuthRequest, res) => {
   try {
     const parsed = queryRequestSchema.safeParse(req.body);
@@ -160,9 +173,9 @@ router.post('/query', aiRateLimiter, async (req: AuthRequest, res) => {
     const queryId = await persistQueryHistory(req.user!.id, conversationId, state);
     res.json(formatWorkflowResponse(queryId, conversationId, state));
   } catch (err: unknown) {
-    console.error('Analytics query error:', err);
-    const message = err instanceof Error ? err.message : 'Failed to execute AI analytics workflow.';
-    res.status(500).json({ error: message });
+    const formatted = formatGeminiError(err);
+    logAnalyticsFailure('Analytics query error', formatted, err);
+    res.status(formatted.statusCode).json({ error: formatted.message });
   }
 });
 
@@ -211,9 +224,9 @@ router.post('/query/stream', aiRateLimiter, async (req: AuthRequest, res) => {
     sendEvent({ type: 'result', payload });
     if (!res.writableEnded) res.end();
   } catch (err: unknown) {
-    console.error('Streaming analytics error:', err);
-    const message = err instanceof Error ? err.message : 'Failed to execute AI analytics workflow.';
-    sendEvent({ type: 'error', error: message });
+    const formatted = formatGeminiError(err);
+    logAnalyticsFailure('Streaming analytics error', formatted, err);
+    sendEvent({ type: 'error', error: formatted.message });
     if (!res.writableEnded) res.end();
   }
 });

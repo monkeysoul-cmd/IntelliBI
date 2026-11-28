@@ -1,6 +1,6 @@
 import dotenv from 'dotenv';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 function parseBoundedInt(raw: string | undefined, fallback: number, min: number, max: number): number {
   const parsed = Number(raw);

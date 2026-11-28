@@ -1,7 +1,6 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
-import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
 import { config } from './src/server/core/config.ts';
 import { getDb } from './src/server/db/pglite.ts';
@@ -11,10 +10,7 @@ import analyticsRoutes from './src/server/routes/analyticsRoutes.ts';
 import databaseRoutes from './src/server/routes/databaseRoutes.ts';
 import reportsRoutes from './src/server/routes/reportsRoutes.ts';
 
-dotenv.config();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __dirname = import.meta.dirname;
 
 async function startServer() {
   const app = express();
@@ -23,13 +19,13 @@ async function startServer() {
   app.use(express.json({ limit: '2mb' }));
 
   // Initialize embedded PostgreSQL database before serving requests
-  await getDb();
+  const pg = await getDb();
 
   // Health check endpoint
   app.get('/api/health', async (_req, res) => {
     try {
-      const pg = await getDb();
-      await pg.query('SELECT 1');
+      const db = await getDb();
+      await db.query('SELECT 1');
       res.json({
         status: 'ok',
         service: 'IntelliBI',
@@ -79,15 +75,41 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
+    const indexHtml = path.join(distDir, 'index.html');
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.get('*', (_req, res, next) => {
+      if (!fs.existsSync(indexHtml)) {
+        res.status(503).send('Production build not found. Run "npm run build" first.');
+        return;
+      }
+      res.sendFile(indexHtml, (err) => {
+        if (err) next(err);
+      });
     });
   }
 
-  app.listen(config.port, '0.0.0.0', () => {
+  const httpServer = app.listen(config.port, '0.0.0.0', () => {
     console.log(`IntelliBI full-stack server running on http://0.0.0.0:${config.port}`);
   });
+
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Port ${config.port} is already in use. Stop the existing process or set PORT in .env.`);
+    } else {
+      console.error('Server listen error:', err.message);
+    }
+    process.exit(1);
+  });
+
+  const shutdown = () => {
+    httpServer.close(() => {
+      pg.close()
+        .catch(() => {})
+        .finally(() => process.exit(0));
+    });
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
 }
 
 startServer().catch((err) => {

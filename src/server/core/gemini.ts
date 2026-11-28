@@ -4,80 +4,117 @@ import { config } from './config.ts';
 let cachedClient: GoogleGenAI | null = null;
 let cachedApiKey: string | null = null;
 
+export class GeminiConfigError extends Error {
+  statusCode = 503;
+  constructor(message: string) {
+    super(message);
+    this.name = 'GeminiConfigError';
+  }
+}
+
 export function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY || config.geminiApiKey;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error(
-      'GEMINI_API_KEY is not configured. Add your Gemini API key in Settings > Secrets to run AI analysis.'
+    throw new GeminiConfigError(
+      'GEMINI_API_KEY is not configured. Set a valid GEMINI_API_KEY in your .env file to run AI analysis.'
     );
   }
-    if (!cachedClient || cachedApiKey !== apiKey) {
-      cachedClient = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          timeout: 25000,
-        },
-      });
-      cachedApiKey = apiKey;
-    }
-    return cachedClient;
+  if (!cachedClient || cachedApiKey !== apiKey) {
+    cachedClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        timeout: 25000,
+      },
+    });
+    cachedApiKey = apiKey;
   }
+  return cachedClient;
+}
 
-  export function parseGeminiJson<T>(rawText: string | undefined | null, fallback: T): T {
-    const trimmed = (rawText ?? '').trim();
-    if (!trimmed) return fallback;
+export function parseGeminiJson<T>(rawText: string | undefined | null, fallback: T): T {
+  const trimmed = (rawText ?? '').trim();
+  if (!trimmed) return fallback;
 
-    const unfenced = trimmed
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/i, '')
-      .trim();
+  const unfenced = trimmed
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
 
-    try {
-      return JSON.parse(unfenced) as T;
-    } catch {
-      const firstBrace = unfenced.indexOf('{');
-      const lastBrace = unfenced.lastIndexOf('}');
-      if (firstBrace !== -1 && lastBrace > firstBrace) {
-        try {
-          return JSON.parse(unfenced.slice(firstBrace, lastBrace + 1)) as T;
-        } catch {
-          return fallback;
-        }
-      }
-      return fallback;
-    }
-  }
-
-  export function getActiveModelName(): string {
-    return process.env.GEMINI_MODEL || config.geminiModel;
-  }
-
-  export function hasGeminiKeyConfigured(): boolean {
-    const apiKey = process.env.GEMINI_API_KEY || config.geminiApiKey;
-    return Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
-  }
-
-  export async function withGeminiRetry<T>(
-    operation: () => Promise<T>,
-    maxAttempts = 2
-  ): Promise<T> {
-    let lastError: unknown;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  try {
+    return JSON.parse(unfenced) as T;
+  } catch {
+    const firstBrace = unfenced.indexOf('{');
+    const lastBrace = unfenced.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
       try {
-        return await operation();
-      } catch (err: unknown) {
-        lastError = err;
-        const msg = err instanceof Error ? err.message : String(err);
-        const isRetryable =
-          msg.includes('429') ||
-          msg.includes('503') ||
-          msg.includes('UNAVAILABLE') ||
-          msg.includes('ECONNRESET');
-        if (!isRetryable || attempt === maxAttempts) {
-          throw err;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 450 * attempt));
+        return JSON.parse(unfenced.slice(firstBrace, lastBrace + 1)) as T;
+      } catch {
+        return fallback;
       }
     }
-    throw lastError;
+    return fallback;
   }
+}
+
+export function formatGeminiError(err: unknown): { statusCode: number; message: string } {
+  if (err instanceof GeminiConfigError) {
+    return { statusCode: err.statusCode, message: err.message };
+  }
+  const raw = err instanceof Error ? err.message : String(err);
+  if (/API_KEY_INVALID|API key not valid/i.test(raw)) {
+    return {
+      statusCode: 503,
+      message: 'GEMINI_API_KEY is invalid. Update GEMINI_API_KEY in your .env file.',
+    };
+  }
+  if (/429|RESOURCE_EXHAUSTED|quota/i.test(raw)) {
+    return {
+      statusCode: 429,
+      message: 'Gemini API rate limit or quota reached. Wait a moment and retry.',
+    };
+  }
+  if (/404|NOT_FOUND|not found for API version/i.test(raw)) {
+    return {
+      statusCode: 503,
+      message: `Configured Gemini model "${getActiveModelName()}" was not found. Update GEMINI_MODEL in .env.`,
+    };
+  }
+  return {
+    statusCode: 500,
+    message: raw || 'Failed to execute AI analytics workflow.',
+  };
+}
+
+export function getActiveModelName(): string {
+  return process.env.GEMINI_MODEL || config.geminiModel;
+}
+
+export function hasGeminiKeyConfigured(): boolean {
+  const apiKey = process.env.GEMINI_API_KEY || config.geminiApiKey;
+  return Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
+}
+
+export async function withGeminiRetry<T>(
+  operation: () => Promise<T>,
+  maxAttempts = 2
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await operation();
+    } catch (err: unknown) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isRetryable =
+        msg.includes('429') ||
+        msg.includes('503') ||
+        msg.includes('UNAVAILABLE') ||
+        msg.includes('ECONNRESET');
+      if (!isRetryable || attempt === maxAttempts) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 450 * attempt));
+    }
+  }
+  throw lastError;
+}
