@@ -22,7 +22,7 @@ const createReportSchema = z.object({
 
 function escapeCsvCell(val: unknown): string {
   if (val === null || val === undefined) return '';
-  const str = String(val);
+  const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
