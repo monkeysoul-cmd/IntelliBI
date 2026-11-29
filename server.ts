@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
@@ -15,8 +16,34 @@ const __dirname = import.meta.dirname;
 async function startServer() {
   const app = express();
 
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
+
+  // Baseline HTTP security headers
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('X-XSS-Protection', '0');
+    if (
+      config.nodeEnv === 'production' &&
+      (req.secure || req.headers['x-forwarded-proto'] === 'https')
+    ) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
+  const globalApiLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 180,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many API requests. Please wait a moment and try again.' },
+  });
+  app.use('/api', globalApiLimiter);
 
   // Initialize embedded PostgreSQL database before serving requests
   const pg = await getDb();

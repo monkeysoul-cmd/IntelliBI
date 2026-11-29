@@ -11,22 +11,31 @@ const createReportSchema = z.object({
   title: z.string().trim().min(2, 'Report title is required').max(180),
   description: z.string().trim().max(500).optional().default(''),
   queryHistoryId: z.number().int().positive().nullable().optional(),
-  question: z.string().trim().min(1),
-  generatedSql: z.string().nullable().optional(),
-  summary: z.string().optional().default(''),
-  insights: z.array(z.string()).optional().default([]),
+  question: z.string().trim().min(1).max(1000),
+  generatedSql: z.string().max(8000).nullable().optional(),
+  summary: z.string().max(5000).optional().default(''),
+  insights: z.array(z.string().max(500)).max(20).optional().default([]),
   visualization: z.unknown().optional(),
-  columns: z.array(z.string()).optional().default([]),
-  rows: z.array(z.record(z.string(), z.unknown())).optional().default([]),
+  columns: z.array(z.string().max(120)).max(50).optional().default([]),
+  rows: z.array(z.record(z.string(), z.unknown())).max(1000).optional().default([]),
 });
+
+function sanitizeCsvFormulaCell(raw: string): string {
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) unless it is a plain numeric literal
+  if (/^[=+\-@\t\r]/.test(raw) && !/^-?\d+(\.\d+)?$/.test(raw)) {
+    return `'${raw}`;
+  }
+  return raw;
+}
 
 function escapeCsvCell(val: unknown): string {
   if (val === null || val === undefined) return '';
-  const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
+  const raw = typeof val === 'object' ? JSON.stringify(val) : String(val);
+  const safe = sanitizeCsvFormulaCell(raw);
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return str;
+  return safe;
 }
 
 router.post('/generate', async (req: AuthRequest, res) => {

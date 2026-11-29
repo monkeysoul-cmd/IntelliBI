@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 
 dotenv.config({ quiet: true });
@@ -8,14 +9,32 @@ function parseBoundedInt(raw: string | undefined, fallback: number, min: number,
   return Math.min(Math.max(Math.floor(parsed), min), max);
 }
 
+function resolveJwtSecret(nodeEnv: string): string {
+  const raw = (process.env.JWT_SECRET ?? '').trim();
+  const isWeak =
+    !raw ||
+    raw === 'change-this-in-production' ||
+    raw === 'intellibi-local-dev-jwt-secret-key-2026-change-in-prod' ||
+    raw.length < 32;
+
+  if (nodeEnv === 'production' && isWeak) {
+    throw new Error(
+      'JWT_SECRET must be set to a cryptographically strong secret (at least 32 characters) in production.'
+    );
+  }
+
+  return isWeak ? crypto.randomBytes(32).toString('hex') : raw;
+}
+
+const nodeEnv = process.env.NODE_ENV || 'development';
+
 export const config = {
   port: parseBoundedInt(process.env.PORT, 3000, 1, 65535),
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
   llmProvider: process.env.LLM_PROVIDER || 'gemini',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  jwtSecret:
-    process.env.JWT_SECRET || 'intellibi-local-dev-jwt-secret-key-2026-change-in-prod',
+  jwtSecret: resolveJwtSecret(nodeEnv),
   jwtExpiresIn: '7d',
   defaultMaxQueryRows: parseBoundedInt(process.env.MAX_QUERY_ROWS, 250, 10, 1000),
   defaultQueryTimeoutMs: parseBoundedInt(process.env.QUERY_TIMEOUT_MS, 5000, 1000, 30000),

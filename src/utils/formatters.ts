@@ -76,11 +76,13 @@ export function buildCsvString(
 ): string {
   const escapeCell = (val: unknown): string => {
     if (val === null || val === undefined) return '';
-    const str = String(val);
-    if (/[",\n\r]/.test(str)) {
-      return `"${str.replace(/"/g, '""')}"`;
+    const raw = typeof val === 'object' ? JSON.stringify(val) : String(val);
+    const safe =
+      /^[=+\-@\t\r]/.test(raw) && !/^-?\d+(\.\d+)?$/.test(raw) ? `'${raw}` : raw;
+    if (/[",\n\r]/.test(safe)) {
+      return `"${safe.replace(/"/g, '""')}"`;
     }
-    return str;
+    return safe;
   };
 
   const header = columns.map(escapeCell).join(',');

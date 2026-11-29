@@ -32,3 +32,18 @@ test('builds RFC-4180 compliant CSV escaping commas and quotes', () => {
     'product_name,revenue\n"UltraView 38"" 5K, Curved",12990\nProDock Hub,3490'
   );
 });
+
+test('neutralizes CSV formula injection while preserving negative numbers', () => {
+  const csv = buildCsvString(
+    ['label', 'delta'],
+    [
+      { label: "=CMD|'/C calc'!A0", delta: -42.5 },
+      { label: '+SUM(1,2)', delta: 100 },
+      { label: '@SUM(A1:A2)', delta: 0 },
+    ]
+  );
+  assert.equal(
+    csv,
+    "label,delta\n'=CMD|'/C calc'!A0,-42.5\n\"'+SUM(1,2)\",100\n'@SUM(A1:A2),0"
+  );
+});

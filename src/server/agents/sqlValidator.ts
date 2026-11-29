@@ -9,7 +9,7 @@ const FORBIDDEN_KEYWORDS_REGEX =
 /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE\s+INTO|GRANT|REVOKE|COPY|EXECUTE|EXEC|CALL|DO|VACUUM|ANALYZE|LOCK|MERGE|SET\s+ROLE|SET\s+SESSION|RESET\s+ALL|LISTEN|NOTIFY|PREPARE|DEALLOCATE|DISCARD|REINDEX|CLUSTER|COMMENT\s+ON)\b/i;
 
 const FORBIDDEN_FUNCTIONS_REGEX =
-  /\b(pg_sleep|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|pg_terminate_backend|pg_cancel_backend|lo_import|lo_export|dblink|dblink_exec|query_to_xml|current_setting|set_config)\s*\(/i;
+  /\b(pg_[a-z0-9_]*|lo_[a-z0-9_]*|dblink[a-z0-9_]*|query_to_xml[a-z0-9_]*|table_to_xml[a-z0-9_]*|schema_to_xml[a-z0-9_]*|database_to_xml[a-z0-9_]*|cursor_to_xml[a-z0-9_]*|xpath[a-z0-9_]*|xmltable|current_setting|set_config|inet_server_[a-z0-9_]*|inet_client_[a-z0-9_]*)\s*\(/i;
 
 const FORBIDDEN_SCHEMAS_OR_TABLES_REGEX =
 /\b(pg_[a-z0-9_]*|information_schema|app_users|app_query_history|app_reports|app_settings)\b/i;
@@ -113,6 +113,62 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
 
   function stripTrailingSemicolon(sql: string): string {
     return sql.replace(/;\s*$/, '').trim();
+  }
+
+  function hasPostgresEscapeOrUnicodeSyntax(sql: string): boolean {
+    for (let i = 0; i < sql.length; i++) {
+      const ch = sql[i];
+      const prev = i > 0 ? sql[i - 1] : '';
+      const isIdentChar = /[a-zA-Z0-9_$]/.test(prev);
+
+      if (!isIdentChar && (ch === 'E' || ch === 'e') && sql[i + 1] === "'") {
+        return true;
+      }
+      if (
+        !isIdentChar &&
+        (ch === 'U' || ch === 'u') &&
+        sql[i + 1] === '&' &&
+        (sql[i + 2] === "'" || sql[i + 2] === '"')
+      ) {
+        return true;
+      }
+
+      if (ch === "'") {
+        i++;
+        while (i < sql.length) {
+          if (sql[i] === "'") {
+            if (sql[i + 1] === "'") {
+              i += 2;
+              continue;
+            }
+            break;
+          }
+          i++;
+        }
+      } else if (ch === '"') {
+        i++;
+        while (i < sql.length) {
+          if (sql[i] === '"') {
+            if (sql[i + 1] === '"') {
+              i += 2;
+              continue;
+            }
+            break;
+          }
+          i++;
+        }
+      } else if (ch === '$') {
+        const match = sql.slice(i).match(/^\$([a-zA-Z_][a-zA-Z0-9_]*)?\$/);
+        if (match) {
+          const tag = match[0];
+          const endIdx = sql.indexOf(tag, i + tag.length);
+          if (endIdx !== -1) {
+            i = endIdx + tag.length - 1;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   function hasMultipleStatements(cleanedSql: string): boolean {
@@ -317,6 +373,21 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
           isValid: false,
           sanitizedSql: '',
           errors: ['SQL contains no executable statement after stripping comments.'],
+          warnings: [],
+          referencedTables: [],
+          appliedRowLimit: maxRows,
+          securityBlocked: true,
+        };
+      }
+
+      // 0. Reject PostgreSQL C-style escape strings (E'...') and Unicode escape literals/identifiers (U&'...', U&"...")
+      if (hasPostgresEscapeOrUnicodeSyntax(cleaned)) {
+        return {
+          isValid: false,
+          sanitizedSql: cleaned,
+          errors: [
+            'Security violation: PostgreSQL escape-string (E\'...\') and Unicode-escape (U&\'...\') literals are prohibited.',
+          ],
           warnings: [],
           referencedTables: [],
           appliedRowLimit: maxRows,
