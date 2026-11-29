@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { getDb } from '../db/pglite.ts';
 import {
@@ -6,12 +7,21 @@ import {
   hashPassword,
   requireAuth,
   signAuthToken,
+  verifyDummyPassword,
   verifyPassword,
   type AuthRequest,
 } from '../core/auth.ts';
 import { config } from '../core/config.ts';
 
 const router = Router();
+
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many authentication attempts. Please wait a few minutes and try again.' },
+});
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
@@ -47,7 +57,7 @@ async function getUserSettings(userId: number) {
   };
 }
 
-router.post('/register', async (req, res) => {
+router.post('/register', authRateLimiter, async (req, res) => {
   try {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -98,7 +108,7 @@ router.post('/register', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', authRateLimiter, async (req, res) => {
   try {
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -121,6 +131,7 @@ router.post('/login', async (req, res) => {
 
     const row = found.rows[0];
     if (!row) {
+      await verifyDummyPassword(password);
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
@@ -141,7 +152,7 @@ router.post('/login', async (req, res) => {
   }
 });
 
-router.post('/demo', async (_req, res) => {
+router.post('/demo', authRateLimiter, async (_req, res) => {
   try {
     const user = await getDefaultDemoUser();
     const token = signAuthToken(user);

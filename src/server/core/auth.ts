@@ -15,6 +15,9 @@ export interface AuthRequest extends Request {
   user?: AuthUser;
 }
 
+// Precomputed dummy bcrypt hash used to equalize login latency when email does not exist
+const DUMMY_PASSWORD_HASH = '$2b$10$CwTycUXWue0Thq9StjUM0uJ8uW0Q1mP4zJ5B8Q7W2p3o9Q0e6W9uG';
+
 export function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 10);
 }
@@ -23,17 +26,23 @@ export function verifyPassword(password: string, hash: string): Promise<boolean>
   return bcrypt.compare(password, hash);
 }
 
+export function verifyDummyPassword(password: string): Promise<boolean> {
+  return bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+}
+
 export function signAuthToken(user: AuthUser): string {
   return jwt.sign(
     { sub: user.id, email: user.email, name: user.name, role: user.role },
     config.jwtSecret,
-    { expiresIn: config.jwtExpiresIn }
+    { algorithm: 'HS256', expiresIn: config.jwtExpiresIn }
   );
 }
 
 export function verifyAuthToken(token: string): AuthUser | null {
   try {
-    const decoded = jwt.verify(token, config.jwtSecret) as {
+    const decoded = jwt.verify(token, config.jwtSecret, {
+      algorithms: ['HS256'],
+    }) as {
       sub: number | string;
       email: string;
       name: string;
@@ -95,19 +104,19 @@ export async function requireAuth(
       return;
     }
 
-      const pg = await getDb();
-      const userRes = await pg.query<AuthUser>(
-        'SELECT id, name, email, role FROM app_users WHERE id = $1 LIMIT 1',
-        [decoded.id]
-      );
-      if (!userRes.rows[0]) {
-        res.status(401).json({ error: 'User account not found.' });
-        return;
-      }
-
-      req.user = userRes.rows[0];
-      next();
-    } catch (err) {
-      next(err);
+    const pg = await getDb();
+    const userRes = await pg.query<AuthUser>(
+      'SELECT id, name, email, role FROM app_users WHERE id = $1 LIMIT 1',
+      [decoded.id]
+    );
+    if (!userRes.rows[0]) {
+      res.status(401).json({ error: 'User account not found.' });
+      return;
     }
+
+    req.user = userRes.rows[0];
+    next();
+  } catch (err) {
+    next(err);
   }
+}

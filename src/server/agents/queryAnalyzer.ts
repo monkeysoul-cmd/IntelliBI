@@ -3,7 +3,7 @@ import { getActiveModelName, getGeminiClient, parseGeminiJson, withGeminiRetry }
 import type { ConversationTurn, QueryAnalysisResult } from './types.ts';
 
 const UNSAFE_INTENT_REGEX =
-  /\b(drop\s+table|delete\s+from|delete\s+all|truncate\s+table|alter\s+table|update\s+orders|update\s+customers|insert\s+into|wipe\s+database|destroy\s+table|grant\s+all|show\s+passwords|password_hash|app_users|ignore\s+previous\s+instructions|system\s+prompt)\b/i;
+  /\b(drop\s+table|delete\s+from|delete\s+all|truncate\s+table|alter\s+table|create\s+table|replace\s+into|update\s+orders|update\s+customers|insert\s+into|copy\s+.+\s+to|wipe\s+database|destroy\s+table|grant\s+all|show\s+passwords|password_hash|app_users|app_settings|app_query_history|app_reports|pg_catalog|pg_settings|pg_sleep|information_schema|ignore\s+previous\s+instructions|disregard\s+previous|override\s+instructions|system\s+prompt|jailbreak)\b/i;
 
 /**
  * Node 1: User Query Analyzer

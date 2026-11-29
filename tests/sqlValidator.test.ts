@@ -137,3 +137,33 @@ test('allows nested EXTRACT/DATE_TRUNC PostgreSQL expressions without false sche
   assert.equal(res.isValid, true);
   assert.deepEqual(res.referencedTables, ['orders']);
 });
+
+test('blocks PostgreSQL escape-string (E\'...\') and Unicode escape (U&"...") bypasses', () => {
+  const eBypass = validateAndSanitizeSql("SELECT E'\\''; DROP TABLE orders;'", 100);
+  assert.equal(eBypass.isValid, false);
+  assert.equal(eBypass.securityBlocked, true);
+
+  const uIdentBypass = validateAndSanitizeSql('SELECT * FROM U&"app\\005Fusers" LIMIT 5', 100);
+  assert.equal(uIdentBypass.isValid, false);
+  assert.equal(uIdentBypass.securityBlocked, true);
+
+  const uStrBypass = validateAndSanitizeSql("SELECT U&'\\0061' FROM orders LIMIT 1", 100);
+  assert.equal(uStrBypass.isValid, false);
+  assert.equal(uStrBypass.securityBlocked, true);
+
+  // Legitimate normal string ending in E should NOT trigger false positive
+  const normalStr = validateAndSanitizeSql("SELECT product_name FROM products WHERE category = 'Grade E' LIMIT 5", 100);
+  assert.equal(normalStr.isValid, true);
+});
+
+test('blocks extended PostgreSQL system and XML export functions', () => {
+  for (const sql of [
+    'SELECT pg_advisory_lock(1) FROM orders LIMIT 1',
+    "SELECT query_to_xml('SELECT 1', false, true, '') FROM orders LIMIT 1",
+    'SELECT inet_server_addr() FROM orders LIMIT 1',
+  ]) {
+    const res = validateAndSanitizeSql(sql, 100);
+    assert.equal(res.isValid, false, `Expected security block for: ${sql}`);
+    assert.equal(res.securityBlocked, true);
+  }
+});
