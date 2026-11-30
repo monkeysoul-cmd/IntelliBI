@@ -146,6 +146,7 @@ export function AnalystPage() {
       const id = Number(historyIdParam);
       if (Number.isInteger(id) && id > 0) {
         abortControllerRef.current?.abort();
+        setError(null);
         setIsStreaming(false);
         setActiveQuestion(null);
         setLiveSteps([]);
@@ -154,9 +155,8 @@ export function AnalystPage() {
           .then((record) => {
             setConversationId(record.conversationId || `conv-${Date.now()}`);
             setMessages([record]);
-            if (record.feedback) {
-              setFeedbackMap({ [record.queryId]: record.feedback });
-            }
+            setSavedReportIds({});
+            setFeedbackMap(record.feedback ? { [record.queryId]: record.feedback } : {});
           })
           .catch(() => setError('Could not reopen the selected historical query.'));
       }
@@ -166,6 +166,10 @@ export function AnalystPage() {
 
     if (qParam) {
       setSearchParams({}, { replace: true });
+      setConversationId(`conv-${Date.now()}`);
+      setMessages([]);
+      setSavedReportIds({});
+      setFeedbackMap({});
       runQuestion(qParam, [], true);
     }
   }, [searchParams, setSearchParams, runQuestion]);

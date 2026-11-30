@@ -119,7 +119,15 @@ export function exportReportToPdf(params: {
 }): void {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   const marginX = 44;
+  const pageMaxY = 790;
   let cursorY = 50;
+
+  const ensureSpace = (neededPt: number) => {
+    if (cursorY + neededPt > pageMaxY) {
+      doc.addPage();
+      cursorY = 50;
+    }
+  };
 
   // Brand header
   doc.setFont('helvetica', 'bold');
@@ -153,6 +161,8 @@ export function exportReportToPdf(params: {
   cursorY += 18;
 
   // Question
+  const qLines = doc.splitTextToSize(safeQuestion, 505);
+  ensureSpace(14 + qLines.length * 14 + 12);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(15, 23, 42);
@@ -161,12 +171,13 @@ export function exportReportToPdf(params: {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(51, 65, 85);
-  const qLines = doc.splitTextToSize(safeQuestion, 505);
   doc.text(qLines, marginX, cursorY);
   cursorY += qLines.length * 14 + 12;
 
   // Executive Summary
   if (params.summary) {
+    const sumLines = doc.splitTextToSize(params.summary, 505);
+    ensureSpace(14 + Math.min(sumLines.length * 14, 120));
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
     doc.setTextColor(15, 23, 42);
@@ -175,14 +186,18 @@ export function exportReportToPdf(params: {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
     doc.setTextColor(51, 65, 85);
-    const sumLines = doc.splitTextToSize(params.summary, 505);
-    doc.text(sumLines, marginX, cursorY);
-    cursorY += sumLines.length * 14 + 12;
+    for (const line of sumLines) {
+      ensureSpace(14);
+      doc.text(line, marginX, cursorY);
+      cursorY += 14;
+    }
+    cursorY += 12;
   }
 
   // Key Insights
   const safeInsights = params.insights || [];
   if (safeInsights.length > 0) {
+    ensureSpace(32);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
     doc.setTextColor(15, 23, 42);
@@ -193,6 +208,7 @@ export function exportReportToPdf(params: {
     doc.setTextColor(51, 65, 85);
     for (const insight of safeInsights.slice(0, 6)) {
       const lines = doc.splitTextToSize(`• ${insight}`, 498);
+      ensureSpace(lines.length * 13 + 4);
       doc.text(lines, marginX + 6, cursorY);
       cursorY += lines.length * 13 + 4;
     }
@@ -201,23 +217,29 @@ export function exportReportToPdf(params: {
 
   // SQL Block
   if (params.generatedSql) {
+    const sqlLines = doc.splitTextToSize(params.generatedSql, 495);
+    ensureSpace(28);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
     doc.setTextColor(15, 23, 42);
     doc.text('Validated PostgreSQL Query', marginX, cursorY);
-    cursorY += 12;
+    cursorY += 14;
     doc.setFont('courier', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(30, 41, 59);
-    const sqlLines = doc.splitTextToSize(params.generatedSql, 495);
-    doc.text(sqlLines, marginX + 6, cursorY + 4);
-    cursorY += sqlLines.length * 11 + 16;
+    for (const line of sqlLines) {
+      ensureSpace(11);
+      doc.text(line, marginX + 6, cursorY);
+      cursorY += 11;
+    }
+    cursorY += 14;
   }
 
   // Result Data Table
   const safeColumns = params.columns || [];
   const safeRows = params.rows || [];
   if (safeColumns.length > 0 && safeRows.length > 0) {
+    ensureSpace(64);
     autoTable(doc, {
       startY: cursorY,
       head: [safeColumns.map(formatColumnHeader)],

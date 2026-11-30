@@ -17,11 +17,11 @@ export async function gatherSchemaIntelligence(
 
   const selected = new Set<string>();
 
-  if (/(customer|client|account|buyer|city|region|acquisition|churn|declin|retention)/.test(corpus)) {
+  if (/(customer|client|account|buyer|spender|lifetime|city|region|acquisition|churn|declin|retention)/.test(corpus)) {
     selected.add('customers');
     selected.add('orders');
   }
-  if (/(product|sku|category|catalog|inventory|stock|margin|profit|cost|unit|top.*perform|best.*sell)/.test(corpus)) {
+  if (/(product|sku|item|merchandise|sold|sell|category|catalog|inventory|stock|margin|profit|cost|unit|top.*perform)/.test(corpus)) {
     selected.add('products');
     selected.add('order_items');
     selected.add('orders');

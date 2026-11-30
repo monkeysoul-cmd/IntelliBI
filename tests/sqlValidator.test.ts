@@ -167,3 +167,19 @@ test('blocks extended PostgreSQL system and XML export functions', () => {
     assert.equal(res.securityBlocked, true);
   }
 });
+
+test('blocks SELECT ... INTO table creation while allowing IS DISTINCT FROM and trailing semicolons', () => {
+  const selectInto = validateAndSanitizeSql('SELECT * INTO hacked_orders FROM orders', 100);
+  assert.equal(selectInto.isValid, false);
+  assert.equal(selectInto.securityBlocked, true);
+
+  const distinctFrom = validateAndSanitizeSql(
+    "SELECT o.order_id, COUNT(*) FILTER (WHERE o.order_status IS DISTINCT FROM o.customer_id::text) AS cnt FROM orders o GROUP BY o.order_id LIMIT 10",
+    100
+  );
+  assert.equal(distinctFrom.isValid, true);
+  assert.deepEqual(distinctFrom.referencedTables, ['orders']);
+
+  const multiSemi = validateAndSanitizeSql('SELECT COUNT(*) AS cnt FROM orders;; ', 100);
+  assert.equal(multiSemi.isValid, true);
+});

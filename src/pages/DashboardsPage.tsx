@@ -46,10 +46,12 @@ export function DashboardsPage() {
   const [regionsData, setRegionsData] = useState<RegionMetricRow[]>([]);
   const [categoryBreakdown, setCategoryBreakdown] = useState<CategoryMetricRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setError(null);
     Promise.all([
       dashboardApi.getRevenue({ year, region, category }),
       dashboardApi.getProducts({ year, region, category, limit: 24 }),
@@ -65,6 +67,7 @@ export function DashboardsPage() {
       })
       .catch((err) => {
         console.error('Failed to load dashboard metrics', err);
+        if (active) setError('Unable to load dashboard analytics from PostgreSQL.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -170,6 +173,15 @@ export function DashboardsPage() {
               </div>
 
               {/* Row 1: Revenue Line Curve + Category Mix */}
+              {error && (
+                <div
+                  role="alert"
+                  className="p-4 rounded-xl bg-[#fef2f2] dark:bg-[#e5484d]/10 border border-[#dc2626]/20 dark:border-[#e5484d]/25 text-xs text-[#dc2626] dark:text-[#e5484d]"
+                >
+                  {error}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
                   <Surface className="xl:col-span-8 p-6">
                     <div className="mb-4">
@@ -323,7 +335,9 @@ export function DashboardsPage() {
                                                           <Tooltip
                                                             formatter={(val, name) => [
                                                               formatCurrency(Number(val)),
-                                                              name === 'revenue' ? 'Total revenue' : 'Avg order value',
+                                                              name === 'revenue' || name === 'Total revenue'
+                                                                ? 'Total revenue'
+                                                                : 'Avg order value',
                                                             ]}
                                                             contentStyle={tooltipStyle}
                                                           />

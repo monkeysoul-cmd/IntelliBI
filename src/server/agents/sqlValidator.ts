@@ -112,7 +112,7 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
   }
 
   function stripTrailingSemicolon(sql: string): string {
-    return sql.replace(/;\s*$/, '').trim();
+    return sql.replace(/(?:;\s*)+$/, '').trim();
   }
 
   function hasPostgresEscapeOrUnicodeSyntax(sql: string): boolean {
@@ -224,6 +224,12 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
 
       if (typeof record.type === 'string' && ['select', 'insert', 'update', 'delete', 'drop', 'alter', 'create', 'truncate', 'replace', 'use', 'set'].includes(record.type.toLowerCase())) {
         statementTypes.add(record.type.toLowerCase());
+      }
+      if (record.into && typeof record.into === 'object') {
+        const intoRec = record.into as Record<string, unknown>;
+        if (intoRec.expr || intoRec.type === 'into') {
+          statementTypes.add('select_into');
+        }
       }
 
       // Register CTE names so we don't mistake a CTE alias for an unknown physical table
@@ -408,7 +414,7 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
         };
       }
 
-      // 2. Reject modifying / administrative SQL keywords
+      // 2. Reject modifying / administrative SQL keywords and SELECT ... INTO table creation
       const forbiddenKw = scanTarget.match(FORBIDDEN_KEYWORDS_REGEX);
       if (forbiddenKw) {
         return {
@@ -416,6 +422,19 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
           sanitizedSql: cleaned,
           errors: [
             `Security violation: Statement contains prohibited operation "${forbiddenKw[0].toUpperCase()}". Only read-only SELECT queries are permitted.`,
+          ],
+          warnings: [],
+          referencedTables: [],
+          appliedRowLimit: maxRows,
+          securityBlocked: true,
+        };
+      }
+      if (/\bINTO\b/i.test(scanTarget)) {
+        return {
+          isValid: false,
+          sanitizedSql: cleaned,
+          errors: [
+            'Security violation: SELECT ... INTO table creation is prohibited in read-only analytics mode.',
           ],
           warnings: [],
           referencedTables: [],
@@ -533,7 +552,10 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
           }
           return result + input.slice(cursor);
         };
-        const fallbackTarget = stripFromFunctions(scanTarget);
+        const fallbackTarget = stripFromFunctions(scanTarget).replace(
+          /\bIS\s+(?:NOT\s+)?DISTINCT\s+FROM\b/gi,
+          ' = '
+        );
 
         // Fallback table extraction ONLY for PostgreSQL-specific valid SELECT constructs
         const cteMatches = [...fallbackTarget.matchAll(/\bWITH\s+(?:RECURSIVE\s+)?([a-z_][a-z0-9_]*)\s+AS\s*\(|,\s*([a-z_][a-z0-9_]*)\s+AS\s*\(/gi)];
