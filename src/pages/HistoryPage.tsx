@@ -12,11 +12,13 @@ export function HistoryPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'succeeded' | 'blocked' | 'failed'>('all');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
       setLoading(true);
+      setError(null);
       analyticsApi
         .getHistory({ search: search.trim() || undefined, status: statusFilter })
         .then((res) => {
@@ -24,7 +26,10 @@ export function HistoryPage() {
         })
         .catch((err) => {
           console.error('Failed to load query history', err);
-          if (active) setItems([]);
+          if (active) {
+            setItems([]);
+            setError('Unable to load query history from PostgreSQL.');
+          }
         })
         .finally(() => {
           if (active) setLoading(false);
@@ -98,6 +103,15 @@ export function HistoryPage() {
       </div>
 
       {/* Results List */}
+      {error && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-[#fef2f2] dark:bg-[#e5484d]/10 border border-[#dc2626]/20 dark:border-[#e5484d]/25 text-xs text-[#dc2626] dark:text-[#e5484d]"
+        >
+          {error}
+        </div>
+      )}
+
       <Surface className="divide-y divide-[#171717]/[0.06] dark:divide-[#ededed]/[0.06]">
         {loading ? (
           <div className="p-5 space-y-3">
@@ -161,7 +175,7 @@ export function HistoryPage() {
                 <Button
                   size="xs"
                   variant="secondary"
-                  onClick={() => navigate(`/ analyst ? historyId = ${item.id}`)}
+                  onClick={() => navigate(`/analyst?historyId=${item.id}`)}
                 >
                   <span>Reopen</span>
                   <ArrowUpRight className="w-4 h-4" strokeWidth={1.5} />

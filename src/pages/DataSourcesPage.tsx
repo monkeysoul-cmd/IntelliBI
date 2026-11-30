@@ -24,21 +24,24 @@ export function DataSourcesPage() {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingPreview, setLoadingPreview] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
+    setError(null);
     Promise.all([databaseApi.getStatus(), databaseApi.getSchema()])
       .then(([statusRes, schemaRes]) => {
         if (!active) return;
         setStatus(statusRes);
         setTables(schemaRes.tables ?? []);
         setRelationships(schemaRes.relationships ?? []);
-        if (schemaRes.tables?.length > 0 && !schemaRes.tables.some((t) => t.name === selectedTable)) {
+        if (schemaRes.tables?.length > 0 && !schemaRes.tables.some((t) => t.name === 'orders')) {
           setSelectedTable(schemaRes.tables[0].name);
         }
       })
       .catch((err) => {
         console.error('Failed to load database schema', err);
+        if (active) setError('Unable to load PostgreSQL database status and schema metadata.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -83,6 +86,15 @@ export function DataSourcesPage() {
           </div>
 
           {/* Connection Summary Row */}
+          {error && (
+            <div
+              role="alert"
+              className="p-4 rounded-xl bg-[#fef2f2] dark:bg-[#e5484d]/10 border border-[#dc2626]/20 dark:border-[#e5484d]/25 text-xs text-[#dc2626] dark:text-[#e5484d]"
+            >
+              {error}
+            </div>
+          )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <Surface className="p-5 space-y-2">
                     <span className="text-xs text-[#737373] dark:text-[#85858b] block">Database engine</span>
