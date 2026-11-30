@@ -271,3 +271,20 @@ test('executeValidatedSql serializes READ ONLY transactions safely alongside con
   assert.equal(check.rows[0].max_rows, 200);
   await pg.close();
 });
+
+test('executeValidatedSql preserves TIMESTAMP calendar dates and TEXT leading zeros', async () => {
+  const pg = await getDb('memory://');
+  const res = await executeValidatedSql(
+    pg,
+    "SELECT c.created_at, LEFT(c.created_at::text, 10) AS expected_created_date, o.order_date, LEFT(o.order_date::text, 10) AS expected_order_date, '00123'::text AS code_str, o.total_amount FROM customers c JOIN orders o ON o.customer_id = c.customer_id ORDER BY o.order_id ASC LIMIT 1",
+    5000,
+    10
+  );
+  assert.equal(res.rows.length, 1);
+  const row = res.rows[0];
+  assert.equal(row.created_at, row.expected_created_date);
+  assert.equal(row.order_date, row.expected_order_date);
+  assert.equal(row.code_str, '00123');
+  assert.equal(typeof row.total_amount, 'number');
+  await pg.close();
+});

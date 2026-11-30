@@ -70,7 +70,7 @@ router.get('/tables/:tableName/preview', async (req, res) => {
     const pg = await getDb();
     const preview = await executeReadOnlyAnalyticsQuery(
       pg,
-      `SELECT * FROM ${tableName} LIMIT 12`,
+      `SELECT * FROM ${tableName} ORDER BY 1 ASC LIMIT 12`,
       3000,
       12
     );
