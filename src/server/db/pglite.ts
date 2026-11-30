@@ -15,7 +15,7 @@ function createSeededRandom(seed: number) {
 }
 
 export async function getDb(customDataDir?: string): Promise<PGlite> {
-  if (dbInstance && !customDataDir) {
+  if (dbInstance && !customDataDir && !(dbInstance as unknown as { closed?: boolean }).closed) {
     return dbInstance;
   }
   if (initPromise && !customDataDir) {
@@ -522,13 +522,35 @@ export interface SafeSqlExecutionResult {
   truncated: boolean;
 }
 
-function normalizeRowValue(value: unknown): unknown {
+const PG_NUMERIC_OIDS = new Set([20, 21, 23, 700, 701, 1700]);
+const PG_TIMESTAMP_OID = 1114;
+const PG_TIMESTAMPTZ_OID = 1184;
+
+function formatLocalDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function normalizeRowValue(value: unknown, dataTypeID?: number): unknown {
   if (value === null || value === undefined) return null;
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) {
+    if (dataTypeID === PG_TIMESTAMP_OID) {
+      // PGlite constructs TIMESTAMP (without TZ) in local timezone; format with local calendar fields
+      return formatLocalDate(value);
+    }
+    if (dataTypeID === PG_TIMESTAMPTZ_OID) {
+      return value.toISOString();
+    }
+    // PG DATE (OID 1082) and fallback
+    return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+  }
   if (typeof value === 'bigint') return Number(value);
   if (typeof value === 'string') {
-    // Convert numeric PostgreSQL strings (NUMERIC / COUNT) to numbers when clean
-    if (/^-?\d+(\.\d+)?$/.test(value) && value.length < 16) {
+    // Convert numeric PostgreSQL strings (NUMERIC / INT / FLOAT) to numbers without mangling TEXT codes like '00123'
+    const isNumericCol = dataTypeID === undefined || PG_NUMERIC_OIDS.has(dataTypeID);
+    if (isNumericCol && /^-?\d+(\.\d+)?$/.test(value) && value.length < 16) {
       const n = Number(value);
       if (Number.isFinite(n)) return n;
     }
@@ -564,12 +586,13 @@ export async function executeReadOnlyAnalyticsQuery(
       const result = await tx.query<Record<string, unknown>>(sql);
       const executionTimeMs = Math.max(1, Date.now() - start);
       const columns = result.fields.map((f) => f.name);
+      const fieldTypes = new Map(result.fields.map((f) => [f.name, f.dataTypeID]));
       const truncated = result.rows.length > safeMaxRows;
       const sliced = truncated ? result.rows.slice(0, safeMaxRows) : result.rows;
       const normalizedRows = sliced.map((row) => {
         const out: Record<string, unknown> = {};
         for (const col of columns) {
-          out[col] = normalizeRowValue(row[col]);
+          out[col] = normalizeRowValue(row[col], fieldTypes.get(col));
         }
         return out;
       });

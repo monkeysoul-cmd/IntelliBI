@@ -76,7 +76,7 @@ router.get('/overview', async (req: AuthRequest, res) => {
       `SELECT id, question, execution_status, execution_time_ms, row_count, result_summary, created_at::text
        FROM app_query_history
        WHERE user_id = $1
-       ORDER BY created_at DESC
+       ORDER BY created_at DESC, id DESC
        LIMIT 6`,
       [req.user!.id]
     );

@@ -241,8 +241,11 @@ router.get('/history', async (req: AuthRequest, res) => {
     const conditions: string[] = ['user_id = $1'];
 
     if (search) {
-      params.push(`%${search}%`);
-      conditions.push(`(question ILIKE $${params.length} OR COALESCE(generated_sql, '') ILIKE $${params.length})`);
+      const escapedSearch = search.replace(/[\\%_]/g, '\\$&');
+      params.push(`%${escapedSearch}%`);
+      conditions.push(
+        `(question ILIKE $${params.length} ESCAPE '\\' OR COALESCE(generated_sql, '') ILIKE $${params.length} ESCAPE '\\')`
+      );
     }
     if (status && status !== 'all') {
       params.push(status);
@@ -269,7 +272,7 @@ router.get('/history', async (req: AuthRequest, res) => {
               retry_count, result_summary, feedback, created_at::text
        FROM app_query_history
        WHERE ${conditions.join(' AND ')}
-       ORDER BY created_at DESC
+       ORDER BY created_at DESC, id DESC
        LIMIT 100`,
       params
     );

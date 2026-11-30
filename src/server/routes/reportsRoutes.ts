@@ -113,7 +113,7 @@ router.get('/', async (req: AuthRequest, res) => {
       result_payload: { columns?: string[]; rows?: Record<string, unknown>[] } | null;
       created_at: string;
     }>(
-      `SELECT * FROM app_reports WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
+      `SELECT * FROM app_reports WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 50`,
       [req.user!.id]
     );
 
