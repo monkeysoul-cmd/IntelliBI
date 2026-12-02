@@ -43,61 +43,61 @@ export function HistoryPage() {
   }, [search, statusFilter]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-enter">
       {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]">
-          <div>
-              <h1 className="text-2xl sm:text-3xl font-medium text-[#171717] dark:text-[#ededed]">
-                Query history
-              </h1>
-                <p className="text-sm text-[#737373] dark:text-[#85858b] mt-1">
-                  Audit log of natural-language inquiries, AST-verified SQL, and latency
-                </p>
-              </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-medium text-[#171717] dark:text-[#ededed]">
+            Query history
+          </h1>
+          <p className="text-sm text-[#737373] dark:text-[#85858b] mt-1">
+            Audit log of natural-language inquiries, AST-verified SQL, and latency
+          </p>
+        </div>
 
-              <Button variant="primary" size="sm" onClick={() => navigate('/analyst')}>
-                <Plus className="w-4 h-4" strokeWidth={1.5} />
-                <span>New query</span>
-              </Button>
-          </div>
+        <Button variant="primary" size="sm" onClick={() => navigate('/analyst')}>
+          <Plus className="w-4 h-4" strokeWidth={1.5} />
+          <span>New query</span>
+        </Button>
+      </div>
 
-          {/* Filter Toolbar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-sm">
-              <Search
-                className="w-4 h-4 text-[#737373] dark:text-[#85858b] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                strokeWidth={1.5}
-              />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search"
-                aria-label="Search query history"
-                className="w-full h-9 pl-9 pr-3 text-xs rounded-lg bg-white dark:bg-[#19191b] border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] text-[#171717] dark:text-[#ededed] placeholder:text-[#737373] dark:placeholder:text-[#85858b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 transition-colors duration-150"
-              />
-            </div>
+      {/* Filter Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 stagger-1">
+        <div className="relative flex-1 max-w-sm">
+          <Search
+            className="w-4 h-4 text-[#737373] dark:text-[#85858b] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            strokeWidth={1.5}
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search"
+            aria-label="Search query history"
+            className="w-full h-9 pl-9 pr-3 text-xs rounded-lg bg-white dark:bg-[#19191b] border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] text-[#171717] dark:text-[#ededed] placeholder:text-[#737373] dark:placeholder:text-[#85858b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 transition-colors duration-150"
+          />
+        </div>
 
-            <div
-              className="inline-flex items-center p-1 rounded-lg bg-[#f4f4f5] dark:bg-[#232325] border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]"
-              role="tablist"
-              aria-label="Filter query history by status"
+        <div
+          className="inline-flex items-center p-1 rounded-lg bg-[#f4f4f5] dark:bg-[#232325] border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]"
+          role="tablist"
+          aria-label="Filter query history by status"
+        >
+          {(['all', 'succeeded', 'blocked', 'failed'] as const).map((st) => (
+            <button
+              key={st}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === st}
+              onClick={() => setStatusFilter(st)}
+              className={`h-7 px-3 text-xs font-medium rounded-md capitalize transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                statusFilter === st
+                  ? 'bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-none'
+                  : 'text-[#737373] dark:text-[#85858b] hover:text-[#171717] dark:hover:text-[#ededed]'
+              }`}
             >
-              {(['all', 'succeeded', 'blocked', 'failed'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  role="tab"
-                  aria-selected={statusFilter === st}
-                  onClick={() => setStatusFilter(st)}
-                  className={`h-7 px-3 text-xs font-medium rounded-md capitalize transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                    statusFilter === st
-                      ? 'bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-none'
-                      : 'text-[#737373] dark:text-[#85858b] hover:text-[#171717] dark:hover:text-[#ededed]'
-                  }`}
-                >
-                  {st}
-                </button>
+              {st}
+            </button>
           ))}
         </div>
       </div>
@@ -112,7 +112,7 @@ export function HistoryPage() {
         </div>
       )}
 
-      <Surface className="divide-y divide-[#171717]/[0.06] dark:divide-[#ededed]/[0.06]">
+      <Surface className="divide-y divide-[#171717]/[0.06] dark:divide-[#ededed]/[0.06] stagger-2">
         {loading ? (
           <div className="p-5 space-y-3">
             {Array.from({ length: 4 }).map((_, i) => (

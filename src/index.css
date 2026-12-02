@@ -26,59 +26,119 @@
   }
 
   .dark body {
-    background-color: #141415;
+    background-color: #0e0e11;
     color: #ededed;
   }
 
-    h1 {
-      font-family: var(--font-display);
-      letter-spacing: -0.02em;
-      font-weight: 500;
-    }
-
-    h2,
-    h3,
-    h4,
-    h5,
-    h6 {
-      font-family: var(--font-sans);
-      letter-spacing: 0;
-      font-weight: 500;
-    }
-
-    ::selection {
-      background-color: rgba(37, 99, 235, 0.18);
-      color: inherit;
-    }
+  h1 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    font-weight: 500;
   }
 
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-sans);
+    letter-spacing: 0;
+    font-weight: 500;
   }
 
-  /* Scrollbars for dense data tables and SQL output */
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+  ::selection {
+    background-color: rgba(37, 99, 235, 0.18);
+    color: inherit;
   }
+}
 
-  ::-webkit-scrollbar-track {
-    background: transparent;
+@keyframes enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 
-  ::-webkit-scrollbar-thumb {
-    background: rgba(23, 23, 23, 0.16);
-    border-radius: 3px;
+@keyframes fade-in-fast {
+  from {
+    opacity: 0;
   }
+  to {
+    opacity: 1;
+  }
+}
 
-  ::-webkit-scrollbar-thumb:hover {
-    background: rgba(23, 23, 23, 0.28);
-  }
+.animate-enter {
+  animation: enter-up 360ms var(--ease-standard) both;
+}
 
-  .dark ::-webkit-scrollbar-thumb {
-    background: rgba(237, 237, 237, 0.14);
-  }
+.stagger-1 {
+  animation-delay: 40ms;
+}
 
-  .dark ::-webkit-scrollbar-thumb:hover {
-    background: rgba(237, 237, 237, 0.24);
+.stagger-2 {
+  animation-delay: 80ms;
+}
+
+.stagger-3 {
+  animation-delay: 120ms;
+}
+
+.stagger-4 {
+  animation-delay: 160ms;
+}
+
+.stagger-5 {
+  animation-delay: 200ms;
+}
+
+.stagger-6 {
+  animation-delay: 240ms;
+}
+
+.animate-chart-enter {
+  animation: fade-in-fast 420ms var(--ease-standard) both;
+  animation-delay: 120ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-enter,
+  .animate-chart-enter {
+    animation: none;
   }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbars for dense data tables and SQL output */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(23, 23, 23, 0.16);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(23, 23, 23, 0.28);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(237, 237, 237, 0.14);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(237, 237, 237, 0.24);
+}
