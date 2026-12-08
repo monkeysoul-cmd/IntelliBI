@@ -18,7 +18,8 @@ export async function generateFinalResponse(
   executedSql: string,
   rows: Record<string, unknown>[],
   dataAnalysis: DataAnalysisResult,
-  visualization: VisualizationConfig
+  visualization: VisualizationConfig,
+  abortSignal?: AbortSignal
 ): Promise<GeneratedBusinessResponse> {
   if (rows.length === 0) {
     return {
@@ -65,37 +66,41 @@ Strict Rules:
 3. Provide 2-4 crisp bullet insights grounded in the rows.
 4. Provide 1-2 actionable business recommendations directly supported by the data.`;
 
-  const response = await withGeminiRetry(() =>
-    ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        systemInstruction:
-          'You are Node 9 (Response Generation Agent) for IntelliBI. Synthesize clear, accurate business narratives strictly grounded in database outputs. Return valid JSON.',
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            answer: {
-              type: Type.STRING,
-              description: 'Executive summary paragraph answering the user question with exact figures.',
+  const response = await withGeminiRetry(
+    () =>
+      ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          abortSignal,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          systemInstruction:
+            'You are Node 9 (Response Generation Agent) for IntelliBI. Synthesize clear, accurate business narratives strictly grounded in database outputs. Return valid JSON.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              answer: {
+                type: Type.STRING,
+                description: 'Executive summary paragraph answering the user question with exact figures.',
+              },
+              insights: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: '2 to 4 concise, data-backed observations.',
+              },
+              recommendations: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: '1 to 2 practical business recommendations.',
+              },
             },
-            insights: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '2 to 4 concise, data-backed observations.',
-            },
-            recommendations: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '1 to 2 practical business recommendations.',
-            },
+            required: ['answer', 'insights', 'recommendations'],
           },
-          required: ['answer', 'insights', 'recommendations'],
         },
-      },
-    })
+      }),
+    2,
+    abortSignal
   );
 
   const parsed = parseGeminiJson<Partial<GeneratedBusinessResponse>>(response.text, {});

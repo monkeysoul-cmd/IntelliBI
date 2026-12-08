@@ -7,6 +7,7 @@ interface AuthContextValue {
   settings: WorkspaceSettings;
   loading: boolean;
   isSignedOut: boolean;
+  demoEnabled: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   loginDemo: () => Promise<void>;
@@ -26,11 +27,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<WorkspaceSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [isSignedOut, setIsSignedOut] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
 
   const bootstrap = useCallback(async () => {
     setLoading(true);
+    let hadExistingToken = false;
     try {
+      const modeRes = await authApi.mode().catch(() => ({ demoEnabled: false }));
+      setDemoEnabled(modeRes.demoEnabled);
+
       const existingToken = getAuthToken();
+      hadExistingToken = Boolean(existingToken);
       if (existingToken) {
         const res = await authApi.me();
         setUser(res.user);
@@ -39,9 +46,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Auto-initialize demo analyst workspace on first visit unless user explicitly signed out
+      // Auto-initialize demo analyst workspace on first visit ONLY when demo mode is enabled
       const explicitSignOut = window.sessionStorage.getItem('intellibi_signed_out') === '1';
-      if (!explicitSignOut) {
+      if (modeRes.demoEnabled && !explicitSignOut) {
         const demo = await authApi.demoSession();
         setAuthToken(demo.token);
         setUser(demo.user);
@@ -53,20 +60,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch {
       setAuthToken(null);
-      const explicitSignOut =
-        typeof window !== 'undefined' &&
-        window.sessionStorage.getItem('intellibi_signed_out') === '1';
-      if (!explicitSignOut) {
-        try {
-          const demo = await authApi.demoSession();
-          setAuthToken(demo.token);
-          setUser(demo.user);
-          setSettings(demo.settings);
-          setIsSignedOut(false);
-        } catch {
-          setUser(null);
-          setIsSignedOut(true);
-        }
+      if (hadExistingToken) {
+        // Never downgrade a failed/revoked authenticated session silently to the demo user
+        setUser(null);
+        setIsSignedOut(true);
       } else {
         setUser(null);
         setIsSignedOut(true);
@@ -117,6 +114,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    const token = getAuthToken();
+    if (token) {
+      void authApi.logout().catch(() => {});
+    }
     window.sessionStorage.setItem('intellibi_signed_out', '1');
     setAuthToken(null);
     setUser(null);
@@ -135,6 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         settings,
         loading,
         isSignedOut,
+        demoEnabled,
         login,
         register,
         loginDemo,

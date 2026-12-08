@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { getDb } from '../db/pglite.ts';
 import { requireAuth, type AuthRequest } from '../core/auth.ts';
 import { config } from '../core/config.ts';
-import { formatGeminiError } from '../core/gemini.ts';
+import { formatGeminiError, isAbortError } from '../core/gemini.ts';
 import { runAnalyticsWorkflow } from '../graph/stateGraph.ts';
 import type { ConversationTurn, GraphStreamEvent } from '../agents/types.ts';
 
@@ -38,6 +38,9 @@ const feedbackSchema = z.object({
   feedback: z.enum(['helpful', 'needs_improvement']),
 });
 
+const MAX_CONCURRENT_ANALYTICS = 3;
+let activeAnalyticsWorkflows = 0;
+
 router.use(requireAuth);
 
 async function getLimitsForUser(userId: number) {
@@ -46,9 +49,11 @@ async function getLimitsForUser(userId: number) {
     'SELECT max_rows, query_timeout_ms FROM app_settings WHERE user_id = $1 LIMIT 1',
     [userId]
   );
+  const rawTimeout = res.rows[0]?.query_timeout_ms ?? config.defaultQueryTimeoutMs;
+  const rawMaxRows = res.rows[0]?.max_rows ?? config.defaultMaxQueryRows;
   return {
-    maxRows: res.rows[0]?.max_rows ?? config.defaultMaxQueryRows,
-    timeoutMs: res.rows[0]?.query_timeout_ms ?? config.defaultQueryTimeoutMs,
+    maxRows: Math.min(Math.max(rawMaxRows, 10), 1000),
+    timeoutMs: Math.min(Math.max(rawTimeout, 1000), 10000),
   };
 }
 
@@ -149,13 +154,28 @@ function logAnalyticsFailure(
 }
 
 router.post('/query', aiRateLimiter, async (req: AuthRequest, res) => {
-  try {
-    const parsed = queryRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid query payload.' });
-      return;
-    }
+  const parsed = queryRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid query payload.' });
+    return;
+  }
 
+  if (activeAnalyticsWorkflows >= MAX_CONCURRENT_ANALYTICS) {
+    res.status(503).json({
+      error: 'Analytics engine is busy processing other queries. Please retry in a moment.',
+    });
+    return;
+  }
+
+  const abortController = new AbortController();
+  res.on('close', () => {
+    if (!res.writableFinished) {
+      abortController.abort();
+    }
+  });
+
+  activeAnalyticsWorkflows++;
+  try {
     const pg = await getDb();
     const { maxRows, timeoutMs } = await getLimitsForUser(req.user!.id);
     const conversationId = parsed.data.conversationId || `conv-${Date.now()}`;
@@ -168,14 +188,25 @@ router.post('/query', aiRateLimiter, async (req: AuthRequest, res) => {
       conversationHistory: history,
       maxRows,
       timeoutMs,
+      abortSignal: abortController.signal,
     });
+
+    if (abortController.signal.aborted || res.writableEnded || res.destroyed) {
+      return;
+    }
 
     const queryId = await persistQueryHistory(req.user!.id, conversationId, state);
     res.json(formatWorkflowResponse(queryId, conversationId, state));
   } catch (err: unknown) {
+    if (abortController.signal.aborted || isAbortError(err)) {
+      if (!res.writableEnded) res.end();
+      return;
+    }
     const formatted = formatGeminiError(err);
     logAnalyticsFailure('Analytics query error', formatted, err);
     res.status(formatted.statusCode).json({ error: formatted.message });
+  } finally {
+    activeAnalyticsWorkflows = Math.max(0, activeAnalyticsWorkflows - 1);
   }
 });
 
@@ -186,10 +217,19 @@ router.post('/query/stream', aiRateLimiter, async (req: AuthRequest, res) => {
     return;
   }
 
+  if (activeAnalyticsWorkflows >= MAX_CONCURRENT_ANALYTICS) {
+    res.status(503).json({
+      error: 'Analytics engine is busy processing other queries. Please retry in a moment.',
+    });
+    return;
+  }
+
+  const abortController = new AbortController();
   let clientClosed = false;
   res.on('close', () => {
     if (!res.writableFinished) {
       clientClosed = true;
+      abortController.abort();
     }
   });
 
@@ -199,10 +239,11 @@ router.post('/query/stream', aiRateLimiter, async (req: AuthRequest, res) => {
   res.flushHeaders();
 
   const sendEvent = (event: GraphStreamEvent) => {
-    if (clientClosed || res.writableEnded || res.destroyed) return;
+    if (clientClosed || abortController.signal.aborted || res.writableEnded || res.destroyed) return;
     res.write(`data: ${JSON.stringify(event)}\n\n`);
   };
 
+  activeAnalyticsWorkflows++;
   try {
     const pg = await getDb();
     const { maxRows, timeoutMs } = await getLimitsForUser(req.user!.id);
@@ -216,18 +257,29 @@ router.post('/query/stream', aiRateLimiter, async (req: AuthRequest, res) => {
       conversationHistory: history,
       maxRows,
       timeoutMs,
+      abortSignal: abortController.signal,
       onEvent: sendEvent,
     });
+
+    if (clientClosed || abortController.signal.aborted || res.writableEnded || res.destroyed) {
+      return;
+    }
 
     const queryId = await persistQueryHistory(req.user!.id, conversationId, state);
     const payload = formatWorkflowResponse(queryId, conversationId, state);
     sendEvent({ type: 'result', payload });
     if (!res.writableEnded) res.end();
   } catch (err: unknown) {
+    if (clientClosed || abortController.signal.aborted || isAbortError(err)) {
+      if (!res.writableEnded) res.end();
+      return;
+    }
     const formatted = formatGeminiError(err);
     logAnalyticsFailure('Streaming analytics error', formatted, err);
     sendEvent({ type: 'error', error: formatted.message });
     if (!res.writableEnded) res.end();
+  } finally {
+    activeAnalyticsWorkflows = Math.max(0, activeAnalyticsWorkflows - 1);
   }
 });
 

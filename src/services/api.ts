@@ -83,6 +83,14 @@ export const authApi = {
     const { data } = await apiClient.post<AuthResponse>('/auth/demo');
     return data;
   },
+  async mode(): Promise<{ demoEnabled: boolean }> {
+    const { data } = await apiClient.get<{ demoEnabled: boolean }>('/auth/mode');
+    return data;
+  },
+  async logout(): Promise<{ ok: boolean }> {
+    const { data } = await apiClient.post<{ ok: boolean }>('/auth/logout');
+    return data;
+  },
   async me(): Promise<{ user: UserProfile; settings: WorkspaceSettings }> {
     const { data } = await apiClient.get<{ user: UserProfile; settings: WorkspaceSettings }>('/auth/me');
     return data;

@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS app_users (
   email VARCHAR(160) NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role VARCHAR(40) NOT NULL DEFAULT 'analyst',
+  token_version INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -205,33 +206,50 @@ const COMPANY_SUFFIXES = [
 
 async function initializeSchemaAndSeed(pg: PGlite): Promise<void> {
   await pg.exec(DDL_SQL);
+  await pg.exec(`
+    ALTER TABLE app_users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
+    DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'analytics_reader') THEN
+        CREATE ROLE analytics_reader NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+      END IF;
+    END $$;
+    REVOKE ALL ON TABLE app_users, app_settings, app_query_history, app_reports FROM PUBLIC;
+    REVOKE ALL ON TABLE app_users, app_settings, app_query_history, app_reports FROM analytics_reader;
+    REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
+    REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM analytics_reader;
+    GRANT USAGE ON SCHEMA public TO analytics_reader;
+    GRANT SELECT ON TABLE customers, products, orders, order_items, payments TO analytics_reader;
+  `);
 
-  // Seed default demo analyst user if none exists
-  const userCheck = await pg.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM app_users');
-  if (Number(userCheck.rows[0]?.count ?? 0) === 0) {
-    const demoHash = bcrypt.hashSync('DemoPass123!', 10);
-    const userInsert = await pg.query<{ id: number }>(
-      `INSERT INTO app_users (name, email, password_hash, role)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (email) DO NOTHING
-       RETURNING id`,
-      ['Elena Vance', 'demo@intellibi.ai', demoHash, 'Lead Data Analyst']
-    );
-    let demoUserId = userInsert.rows[0]?.id;
-    if (!demoUserId) {
-      const existingDemo = await pg.query<{ id: number }>(
-        'SELECT id FROM app_users WHERE email = $1 LIMIT 1',
-        ['demo@intellibi.ai']
+  // Seed default demo analyst user ONLY when demo mode is enabled
+  if (config.enableDemoMode) {
+    const userCheck = await pg.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM app_users');
+    if (Number(userCheck.rows[0]?.count ?? 0) === 0) {
+      const demoHash = bcrypt.hashSync('DemoPass123!', 10);
+      const userInsert = await pg.query<{ id: number }>(
+        `INSERT INTO app_users (name, email, password_hash, role)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (email) DO NOTHING
+         RETURNING id`,
+        ['Elena Vance', 'demo@intellibi.ai', demoHash, 'Lead Data Analyst']
       );
-      demoUserId = existingDemo.rows[0]?.id;
-    }
-    if (demoUserId) {
-      await pg.query(
-        `INSERT INTO app_settings (user_id, max_rows, query_timeout_ms)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (user_id) DO NOTHING`,
-        [demoUserId, config.defaultMaxQueryRows, config.defaultQueryTimeoutMs]
-      );
+      let demoUserId = userInsert.rows[0]?.id;
+      if (!demoUserId) {
+        const existingDemo = await pg.query<{ id: number }>(
+          'SELECT id FROM app_users WHERE email = $1 LIMIT 1',
+          ['demo@intellibi.ai']
+        );
+        demoUserId = existingDemo.rows[0]?.id;
+      }
+      if (demoUserId) {
+        await pg.query(
+          `INSERT INTO app_settings (user_id, max_rows, query_timeout_ms)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (user_id) DO NOTHING`,
+          [demoUserId, config.defaultMaxQueryRows, config.defaultQueryTimeoutMs]
+        );
+      }
     }
   }
 
@@ -571,7 +589,7 @@ export async function executeReadOnlyAnalyticsQuery(
   const start = Date.now();
   const safeTimeout = Math.min(
     Math.max(Math.floor(Number.isFinite(timeoutMs) ? timeoutMs : config.defaultQueryTimeoutMs), 500),
-    30000
+    10000
   );
   const safeMaxRows = Math.min(
     Math.max(Math.floor(Number.isFinite(maxRows) ? maxRows : config.defaultMaxQueryRows), 1),
@@ -579,9 +597,10 @@ export async function executeReadOnlyAnalyticsQuery(
   );
 
     // Use pg.transaction() so PGlite acquires its internal _transactionMutex,
-    // preventing concurrent queries/writes from interleaving inside the READ ONLY transaction.
+    // and switch to the restricted analytics_reader role inside the READ ONLY transaction.
     return pg.transaction(async (tx) => {
       await tx.exec('SET TRANSACTION READ ONLY');
+      await tx.exec('SET LOCAL ROLE analytics_reader');
       await tx.exec(`SET LOCAL statement_timeout = '${safeTimeout}ms'`);
       const result = await tx.query<Record<string, unknown>>(sql);
       const executionTimeMs = Math.max(1, Date.now() - start);

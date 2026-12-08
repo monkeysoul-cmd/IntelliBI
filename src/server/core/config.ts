@@ -26,18 +26,34 @@ function resolveJwtSecret(nodeEnv: string): string {
   return isWeak ? crypto.randomBytes(32).toString('hex') : raw;
 }
 
+function resolveTrustProxy(raw: string | undefined): boolean | number | string {
+  const val = (raw ?? '').trim();
+  if (!val || val.toLowerCase() === 'false' || val === '0') return false;
+  if (val.toLowerCase() === 'true') return 1;
+  if (/^\d+$/.test(val)) {
+    const hops = Number(val);
+    return hops > 0 ? Math.min(hops, 5) : false;
+  }
+  return val;
+}
+
 const nodeEnv = process.env.NODE_ENV || 'development';
+const enableDemoMode = process.env.ENABLE_DEMO_MODE
+  ? process.env.ENABLE_DEMO_MODE.toLowerCase() === 'true'
+  : nodeEnv !== 'production';
 
 export const config = {
   port: parseBoundedInt(process.env.PORT, 3000, 1, 65535),
   nodeEnv,
+  enableDemoMode,
+  trustProxy: resolveTrustProxy(process.env.TRUST_PROXY),
   llmProvider: process.env.LLM_PROVIDER || 'gemini',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   jwtSecret: resolveJwtSecret(nodeEnv),
   jwtExpiresIn: '7d',
   defaultMaxQueryRows: parseBoundedInt(process.env.MAX_QUERY_ROWS, 250, 10, 1000),
-  defaultQueryTimeoutMs: parseBoundedInt(process.env.QUERY_TIMEOUT_MS, 5000, 1000, 30000),
+  defaultQueryTimeoutMs: parseBoundedInt(process.env.QUERY_TIMEOUT_MS, 5000, 1000, 10000),
   pgliteDataDir: process.env.PGLITE_DATA_DIR || './.intellibi-pgdata',
   allowedAnalyticsTables: [
     'customers',
