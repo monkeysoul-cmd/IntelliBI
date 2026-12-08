@@ -37,7 +37,8 @@ function resolveTrustProxy(raw: string | undefined): boolean | number | string {
   return val;
 }
 
-const nodeEnv = process.env.NODE_ENV || 'development';
+const hasProdFlag = process.argv.includes('--production');
+const nodeEnv = process.env.NODE_ENV || (hasProdFlag ? 'production' : 'development');
 const enableDemoMode = process.env.ENABLE_DEMO_MODE
   ? process.env.ENABLE_DEMO_MODE.toLowerCase() === 'true'
   : nodeEnv !== 'production';

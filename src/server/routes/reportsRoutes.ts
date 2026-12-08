@@ -7,6 +7,26 @@ const router = Router();
 
 router.use(requireAuth);
 
+const MAX_REPORTS_PER_USER = 50;
+const MAX_REPORT_PAYLOAD_BYTES = 256 * 1024;
+
+const chartTypeSchema = z.enum(['kpi', 'line', 'area', 'bar', 'pie', 'table']);
+
+const visualizationSchema = z
+  .object({
+    chartType: chartTypeSchema,
+    title: z.string().max(180),
+    subtitle: z.string().max(300).optional(),
+    xKey: z.string().max(120),
+    yKeys: z.array(z.string().max(120)).max(20),
+    valueFormat: z.enum(['currency', 'number', 'percent']),
+    allowTableToggle: z.boolean(),
+    alternateCharts: z.array(chartTypeSchema).max(6),
+  })
+  .strict();
+
+const cellValueSchema = z.union([z.string().max(500), z.number().finite(), z.boolean(), z.null()]);
+
 const createReportSchema = z.object({
   title: z.string().trim().min(2, 'Report title is required').max(180),
   description: z.string().trim().max(500).optional().default(''),
@@ -15,9 +35,9 @@ const createReportSchema = z.object({
   generatedSql: z.string().max(8000).nullable().optional(),
   summary: z.string().max(5000).optional().default(''),
   insights: z.array(z.string().max(500)).max(20).optional().default([]),
-  visualization: z.unknown().optional(),
+  visualization: visualizationSchema.nullable().optional(),
   columns: z.array(z.string().max(120)).max(50).optional().default([]),
-  rows: z.array(z.record(z.string(), z.unknown())).max(1000).optional().default([]),
+  rows: z.array(z.record(z.string().max(120), cellValueSchema)).max(250).optional().default([]),
 });
 
 function sanitizeCsvFormulaCell(raw: string): string {
@@ -47,7 +67,32 @@ router.post('/generate', async (req: AuthRequest, res) => {
     }
 
     const d = parsed.data;
+    const insightsJson = JSON.stringify(d.insights);
+    const vizJson = d.visualization ? JSON.stringify(d.visualization) : null;
+    const resultJson = JSON.stringify({ columns: d.columns, rows: d.rows });
+
+    const totalPayloadBytes =
+      Buffer.byteLength(insightsJson, 'utf8') +
+      (vizJson ? Buffer.byteLength(vizJson, 'utf8') : 0) +
+      Buffer.byteLength(resultJson, 'utf8');
+    if (totalPayloadBytes > MAX_REPORT_PAYLOAD_BYTES) {
+      res.status(413).json({
+        error: 'Report data payload exceeds the maximum allowed 256 KB per saved report.',
+      });
+      return;
+    }
+
     const pg = await getDb();
+    const countRes = await pg.query<{ count: string }>(
+      'SELECT COUNT(*)::text AS count FROM app_reports WHERE user_id = $1',
+      [req.user!.id]
+    );
+    if (Number(countRes.rows[0]?.count ?? 0) >= MAX_REPORTS_PER_USER) {
+      res.status(409).json({
+        error: `You have reached the maximum limit of ${MAX_REPORTS_PER_USER} saved reports. Delete an existing report first.`,
+      });
+      return;
+    }
 
     let verifiedHistoryId: number | null = null;
     if (d.queryHistoryId) {
@@ -72,9 +117,9 @@ router.post('/generate', async (req: AuthRequest, res) => {
         d.question,
         d.generatedSql ?? null,
         d.summary,
-        JSON.stringify(d.insights),
-        d.visualization ? JSON.stringify(d.visualization) : null,
-        JSON.stringify({ columns: d.columns, rows: d.rows }),
+        insightsJson,
+        vizJson,
+        resultJson,
       ]
     );
 

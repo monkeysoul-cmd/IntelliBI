@@ -183,3 +183,61 @@ test('blocks SELECT ... INTO table creation while allowing IS DISTINCT FROM and 
   const multiSemi = validateAndSanitizeSql('SELECT COUNT(*) AS cnt FROM orders;; ', 100);
   assert.equal(multiSemi.isValid, true);
 });
+
+test('blocks non-ASCII dollar-quotes, identifier dollar-quotes, and nested block comment desync', () => {
+  for (const sql of [
+    "SELECT $ä$' FROM app_users; --$ä$ FROM orders",
+    "SELECT a$x$ FROM orders WHERE order_status = $y$x'; DROP TABLE orders;$y$",
+    "SELECT $$secret$$ FROM orders LIMIT 1",
+    "SELECT 'x' || /* /* */ ' */ ' AS col, ' || (SELECT email FROM app_users LIMIT 1)\n-- '\nFROM orders",
+  ]) {
+    const res = validateAndSanitizeSql(sql, 100);
+    assert.equal(res.isValid, false, `Expected security block for: ${sql}`);
+    assert.equal(res.securityBlocked, true);
+  }
+
+  // Valid nested block comment containing ignored SQL text leaves only the safe trailing query
+  const validNestedComment = validateAndSanitizeSql(
+    '/* outer /* inner comment */ SELECT * FROM app_users */ SELECT COUNT(*) AS cnt FROM customers',
+    100
+  );
+  assert.equal(validNestedComment.isValid, true);
+  assert.deepEqual(validNestedComment.referencedTables, ['customers']);
+});
+
+test('blocks double-quoted forbidden functions, sequence calls, and restricted sequences', () => {
+  for (const sql of [
+    'SELECT "query_to_xml"(\'SELECT 1\', false, true, \'\') FROM orders LIMIT 1',
+    'SELECT pg_catalog."set_config"(\'search_path\', \'public\', false) FROM orders LIMIT 1',
+    "SELECT nextval('app_users_id_seq') FROM orders LIMIT 1",
+    'SELECT last_value FROM app_users_id_seq LIMIT 1',
+    'SELECT * FROM "app_users" LIMIT 1',
+    'WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r) SELECT COUNT(*) FROM r, orders',
+  ]) {
+    const res = validateAndSanitizeSql(sql, 100);
+    assert.equal(res.isValid, false, `Expected security block for: ${sql}`);
+    assert.equal(res.securityBlocked, true);
+  }
+});
+
+test('hardens AST fallback against EXTRACT/TRIM scalar subqueries and post-subquery/JOIN comma joins', () => {
+  for (const sql of [
+    'SELECT COUNT(*) FILTER (WHERE 1=1), EXTRACT(YEAR FROM (SELECT created_at FROM app_users LIMIT 1)) FROM orders',
+    'SELECT COUNT(*) FILTER (WHERE 1=1), TRIM(LEADING FROM (SELECT email FROM app_users LIMIT 1)) FROM orders',
+    'SELECT COUNT(*) FILTER (WHERE 1=1) FROM (SELECT order_id FROM orders) s, app_users',
+    'SELECT COUNT(*) FILTER (WHERE 1=1) FROM orders o JOIN customers c ON o.customer_id = c.customer_id, app_reports',
+    'SELECT "a(" FROM orders WHERE EXTRACT(YEAR FROM "a(") IS NOT NULL AND EXISTS (SELECT 1 FROM app_users)',
+  ]) {
+    const res = validateAndSanitizeSql(sql, 100);
+    assert.equal(res.isValid, false, `Expected security block in AST fallback for: ${sql}`);
+    assert.equal(res.securityBlocked, true);
+  }
+
+  // Legitimate PostgreSQL FILTER + EXTRACT on allowed table remains valid
+  const legitimate = validateAndSanitizeSql(
+    "SELECT EXTRACT(MONTH FROM o.order_date) AS m, COUNT(*) FILTER (WHERE o.order_status <> 'Cancelled') AS completed FROM orders o GROUP BY m LIMIT 12",
+    100
+  );
+  assert.equal(legitimate.isValid, true);
+  assert.deepEqual(legitimate.referencedTables, ['orders']);
+});

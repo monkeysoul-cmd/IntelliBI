@@ -17,8 +17,7 @@ async function startServer() {
   const app = express();
 
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
-  app.use(express.json({ limit: '2mb' }));
+  app.set('trust proxy', config.trustProxy);
 
   // Baseline HTTP security headers
   app.use((req, res, next) => {
@@ -27,11 +26,14 @@ async function startServer() {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('X-XSS-Protection', '0');
-    if (
-      config.nodeEnv === 'production' &&
-      (req.secure || req.headers['x-forwarded-proto'] === 'https')
-    ) {
-      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    if (config.nodeEnv === 'production') {
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      );
+      if (req.secure) {
+        res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      }
     }
     next();
   });
@@ -48,28 +50,40 @@ async function startServer() {
   // Initialize embedded PostgreSQL database before serving requests
   const pg = await getDb();
 
-  // Health check endpoint
+  // Health check endpoint (bounded probe so heavy analytics queries cannot stall readiness checks)
   app.get('/api/health', async (_req, res) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const db = await getDb();
-      await db.query('SELECT 1');
+      await Promise.race([
+        db.query('SELECT 1'),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Health probe timed out')), 1500);
+        }),
+      ]);
       res.json({
         status: 'ok',
         service: 'IntelliBI',
         database: 'postgresql-pglite',
         timestamp: new Date().toISOString(),
       });
-    } catch {
-      res.status(503).json({ status: 'degraded', database: 'unavailable' });
+    } catch (err: unknown) {
+      const busy = err instanceof Error && err.message.includes('timed out');
+      res.status(503).json({
+        status: busy ? 'busy' : 'degraded',
+        database: busy ? 'busy' : 'unavailable',
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   });
 
-  // Mount REST API routers
-  app.use('/api/auth', authRoutes);
-  app.use('/api/dashboard', dashboardRoutes);
-  app.use('/api/analytics', analyticsRoutes);
-  app.use('/api/database', databaseRoutes);
-  app.use('/api/reports', reportsRoutes);
+  // Mount REST API routers with tight route-scoped JSON body limits
+  app.use('/api/auth', express.json({ limit: '16kb' }), authRoutes);
+  app.use('/api/dashboard', express.json({ limit: '64kb' }), dashboardRoutes);
+  app.use('/api/analytics', express.json({ limit: '256kb' }), analyticsRoutes);
+  app.use('/api/database', express.json({ limit: '64kb' }), databaseRoutes);
+  app.use('/api/reports', express.json({ limit: '384kb' }), reportsRoutes);
 
   // Unknown API route handler
   app.use('/api', (_req, res) => {
@@ -88,13 +102,17 @@ async function startServer() {
         res.status(400).json({ error: 'Invalid JSON request body.' });
         return;
       }
+      if (err.type === 'entity.too.large' || err.status === 413) {
+        res.status(413).json({ error: 'Request payload exceeds maximum allowed size.' });
+        return;
+      }
       console.error('Unhandled API error:', err);
       res.status(500).json({ error: 'An unexpected server error occurred.' });
     }
   );
 
   // Vite middleware for development or static dist for production
-  if (process.env.NODE_ENV !== 'production') {
+  if (config.nodeEnv !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -115,8 +133,9 @@ async function startServer() {
     });
   }
 
-  const httpServer = app.listen(config.port, '0.0.0.0', () => {
-    console.log(`IntelliBI full-stack server running on http://0.0.0.0:${config.port}`);
+  const listenHost = process.env.HOST || (config.nodeEnv === 'production' ? '0.0.0.0' : '127.0.0.1');
+  const httpServer = app.listen(config.port, listenHost, () => {
+    console.log(`IntelliBI full-stack server running on http://${listenHost}:${config.port} (${config.nodeEnv})`);
   });
 
   httpServer.on('error', (err: NodeJS.ErrnoException) => {

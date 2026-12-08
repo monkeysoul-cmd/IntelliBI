@@ -491,6 +491,19 @@ function normalizeQuotedIdentifiers(scanTarget: string): string {
           securityBlocked: true,
         };
       }
+      if (/\bWITH\s+RECURSIVE\b/i.test(scanTarget) || /\bWITH\s+RECURSIVE\b/i.test(normalizedScanTarget)) {
+        return {
+          isValid: false,
+          sanitizedSql: cleaned,
+          errors: [
+            'Security violation: Recursive CTEs (WITH RECURSIVE) are prohibited in embedded analytics mode.',
+          ],
+          warnings: [],
+          referencedTables: [],
+          appliedRowLimit: maxRows,
+          securityBlocked: true,
+        };
+      }
 
       // 3. Reject dangerous PostgreSQL system functions (including double-quoted / schema-qualified forms)
       const forbiddenFn =

@@ -11,7 +11,9 @@ services:
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - LLM_PROVIDER=${LLM_PROVIDER:-gemini}
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-4-hydrogen}
-      - JWT_SECRET=${JWT_SECRET:-change-this-in-production}
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET to a cryptographically strong 32+ char secret}
+      - ENABLE_DEMO_MODE=${ENABLE_DEMO_MODE:-false}
+      - TRUST_PROXY=${TRUST_PROXY:-1}
       - MAX_QUERY_ROWS=${MAX_QUERY_ROWS:-250}
       - QUERY_TIMEOUT_MS=${QUERY_TIMEOUT_MS:-5000}
       - PGLITE_DATA_DIR=/data/pgdata
