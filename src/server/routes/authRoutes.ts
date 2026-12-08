@@ -3,9 +3,11 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { getDb } from '../db/pglite.ts';
 import {
+  DemoModeDisabledError,
   getDefaultDemoUser,
   hashPassword,
   requireAuth,
+  revokeUserTokens,
   signAuthToken,
   verifyDummyPassword,
   verifyPassword,
@@ -30,13 +32,13 @@ const registerSchema = z.object({
 });
 
 const loginSchema = z.object({
-  email: z.string().trim().email('Please enter a valid email address'),
-  password: z.string().min(1, 'Password is required'),
+  email: z.string().trim().email('Please enter a valid email address').max(150),
+  password: z.string().min(1, 'Password is required').max(128),
 });
 
 const settingsSchema = z.object({
   maxRows: z.number().int().min(10).max(1000),
-  queryTimeoutMs: z.number().int().min(1000).max(30000),
+  queryTimeoutMs: z.number().int().min(1000).max(10000),
 });
 
 async function getUserSettings(userId: number) {
@@ -79,14 +81,15 @@ router.post('/register', authRateLimiter, async (req, res) => {
     }
 
     const passwordHash = await hashPassword(password);
-    const created = await pg.query<{ id: number; name: string; email: string; role: string }>(
+    const created = await pg.query<{ id: number; name: string; email: string; role: string; token_version: number }>(
       `INSERT INTO app_users (name, email, password_hash, role)
        VALUES ($1, $2, $3, $4)
-       RETURNING id, name, email, role`,
+       RETURNING id, name, email, role, token_version`,
       [name, normalizedEmail, passwordHash, 'Data Analyst']
     );
 
-    const user = created.rows[0];
+    const row = created.rows[0];
+    const user = { id: row.id, name: row.name, email: row.email, role: row.role };
     await pg.query(
       `INSERT INTO app_settings (user_id, max_rows, query_timeout_ms)
        VALUES ($1, $2, $3)
@@ -94,7 +97,7 @@ router.post('/register', authRateLimiter, async (req, res) => {
       [user.id, config.defaultMaxQueryRows, config.defaultQueryTimeoutMs]
     );
 
-    const token = signAuthToken(user);
+    const token = signAuthToken(user, row.token_version ?? 0);
     const settings = await getUserSettings(user.id);
     res.status(201).json({ token, user, settings });
   } catch (err: unknown) {
@@ -124,8 +127,9 @@ router.post('/login', authRateLimiter, async (req, res) => {
       email: string;
       role: string;
       password_hash: string;
+      token_version: number;
     }>(
-      'SELECT id, name, email, role, password_hash FROM app_users WHERE email = $1 LIMIT 1',
+      'SELECT id, name, email, role, password_hash, token_version FROM app_users WHERE email = $1 LIMIT 1',
       [email.toLowerCase()]
     );
 
@@ -143,7 +147,7 @@ router.post('/login', authRateLimiter, async (req, res) => {
     }
 
     const user = { id: row.id, name: row.name, email: row.email, role: row.role };
-    const token = signAuthToken(user);
+    const token = signAuthToken(user, row.token_version ?? 0);
     const settings = await getUserSettings(user.id);
     res.json({ token, user, settings });
   } catch (err) {
@@ -152,15 +156,41 @@ router.post('/login', authRateLimiter, async (req, res) => {
   }
 });
 
+router.get('/mode', authRateLimiter, (_req, res) => {
+  res.json({ demoEnabled: config.enableDemoMode });
+});
+
 router.post('/demo', authRateLimiter, async (_req, res) => {
   try {
-    const user = await getDefaultDemoUser();
-    const token = signAuthToken(user);
+    if (!config.enableDemoMode) {
+      res.status(403).json({
+        error: 'Demo workspace access is disabled in this environment. Please sign in or create an account.',
+      });
+      return;
+    }
+    const { user, tokenVersion } = await getDefaultDemoUser();
+    const token = signAuthToken(user, tokenVersion);
     const settings = await getUserSettings(user.id);
     res.json({ token, user, settings });
   } catch (err) {
+    if (err instanceof DemoModeDisabledError) {
+      res.status(403).json({
+        error: 'Demo workspace access is disabled in this environment. Please sign in or create an account.',
+      });
+      return;
+    }
     console.error('Demo session error:', err);
     res.status(500).json({ error: 'Unable to initialize workspace session.' });
+  }
+});
+
+router.post('/logout', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    await revokeUserTokens(req.user!.id);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Logout error:', err);
+    res.status(500).json({ error: 'Unable to revoke session right now.' });
   }
 });
 

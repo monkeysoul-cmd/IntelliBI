@@ -56,9 +56,22 @@ export function parseGeminiJson<T>(rawText: string | undefined | null, fallback:
   }
 }
 
+export function createAbortError(message = 'Operation aborted by client.'): Error {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
+}
+
+export function isAbortError(err: unknown): boolean {
+  return err instanceof Error && (err.name === 'AbortError' || /aborted/i.test(err.message));
+}
+
 export function formatGeminiError(err: unknown): { statusCode: number; message: string } {
   if (err instanceof GeminiConfigError) {
     return { statusCode: err.statusCode, message: err.message };
+  }
+  if (isAbortError(err)) {
+    return { statusCode: 499, message: 'Analytics request cancelled by client.' };
   }
   const raw = err instanceof Error ? err.message : String(err);
   if (/API_KEY_INVALID|API key not valid/i.test(raw)) {
@@ -81,7 +94,10 @@ export function formatGeminiError(err: unknown): { statusCode: number; message: 
   }
   return {
     statusCode: 500,
-    message: raw || 'Failed to execute AI analytics workflow.',
+    message:
+      config.nodeEnv === 'production'
+        ? 'Failed to execute AI analytics workflow.'
+        : raw || 'Failed to execute AI analytics workflow.',
   };
 }
 
@@ -96,14 +112,21 @@ export function hasGeminiKeyConfigured(): boolean {
 
 export async function withGeminiRetry<T>(
   operation: () => Promise<T>,
-  maxAttempts = 2
+  maxAttempts = 2,
+  abortSignal?: AbortSignal
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (abortSignal?.aborted) {
+      throw createAbortError();
+    }
     try {
       return await operation();
     } catch (err: unknown) {
       lastError = err;
+      if (abortSignal?.aborted || isAbortError(err)) {
+        throw createAbortError();
+      }
       const msg = err instanceof Error ? err.message : String(err);
       const isRetryable =
         msg.includes('429') ||
@@ -113,7 +136,17 @@ export async function withGeminiRetry<T>(
       if (!isRetryable || attempt === maxAttempts) {
         throw err;
       }
-      await new Promise((resolve) => setTimeout(resolve, 450 * attempt));
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          abortSignal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, 450 * attempt);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(createAbortError());
+        };
+        abortSignal?.addEventListener('abort', onAbort, { once: true });
+      });
     }
   }
   throw lastError;

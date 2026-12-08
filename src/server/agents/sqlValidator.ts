@@ -8,13 +8,42 @@ const sqlParser = new Parser();
 const FORBIDDEN_KEYWORDS_REGEX =
 /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE\s+INTO|GRANT|REVOKE|COPY|EXECUTE|EXEC|CALL|DO|VACUUM|ANALYZE|LOCK|MERGE|SET\s+ROLE|SET\s+SESSION|RESET\s+ALL|LISTEN|NOTIFY|PREPARE|DEALLOCATE|DISCARD|REINDEX|CLUSTER|COMMENT\s+ON)\b/i;
 
-const FORBIDDEN_FUNCTIONS_REGEX =
-  /\b(pg_[a-z0-9_]*|lo_[a-z0-9_]*|dblink[a-z0-9_]*|query_to_xml[a-z0-9_]*|table_to_xml[a-z0-9_]*|schema_to_xml[a-z0-9_]*|database_to_xml[a-z0-9_]*|cursor_to_xml[a-z0-9_]*|xpath[a-z0-9_]*|xmltable|current_setting|set_config|inet_server_[a-z0-9_]*|inet_client_[a-z0-9_]*)\s*\(/i;
+const FORBIDDEN_FUNCTION_NAME_PATTERN =
+  'pg_[a-z0-9_]*|lo_[a-z0-9_]*|dblink[a-z0-9_]*|query_to_xml[a-z0-9_]*|table_to_xml[a-z0-9_]*|schema_to_xml[a-z0-9_]*|database_to_xml[a-z0-9_]*|cursor_to_xml[a-z0-9_]*|xpath[a-z0-9_]*|xmltable|current_setting|set_config|inet_server_[a-z0-9_]*|inet_client_[a-z0-9_]*|nextval|currval|setval|lastval|txid_current[a-z0-9_]*';
+
+const FORBIDDEN_FUNCTIONS_REGEX = new RegExp(`\\b(${FORBIDDEN_FUNCTION_NAME_PATTERN})\\s*\\(`, 'i');
+const FORBIDDEN_FUNCTION_NAME_REGEX = new RegExp(`^(?:[a-z0-9_]+\\.)?(${FORBIDDEN_FUNCTION_NAME_PATTERN})$`, 'i');
 
 const FORBIDDEN_SCHEMAS_OR_TABLES_REGEX =
-/\b(pg_[a-z0-9_]*|information_schema|app_users|app_query_history|app_reports|app_settings)\b/i;
+/\b(pg_[a-z0-9_]*|information_schema|app_(?:users|query_history|reports|settings)[a-z0-9_]*)\b/i;
 
 const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
+
+function isPgIdentChar(ch: string): boolean {
+  return ch.length > 0 && (/[a-zA-Z0-9_$]/.test(ch) || ch.charCodeAt(0) >= 0x80);
+}
+
+const DOLLAR_QUOTE_TAG_REGEX =
+  /^\$(?:(?:[a-zA-Z_]|[^\x00-\x7F])(?:[a-zA-Z0-9_]|[^\x00-\x7F])*)?\$/;
+
+function matchDollarQuoteSpan(sql: string, index: number): { tag: string; endIdx: number } | null {
+  if (sql[index] !== '$') return null;
+  const prev = index > 0 ? sql[index - 1] : '';
+  if (isPgIdentChar(prev)) return null;
+  const match = sql.slice(index).match(DOLLAR_QUOTE_TAG_REGEX);
+  if (!match) return null;
+  const tag = match[0];
+  const endIdx = sql.indexOf(tag, index + tag.length);
+  if (endIdx === -1) return null;
+  return { tag, endIdx };
+}
+
+function normalizeQuotedIdentifiers(scanTarget: string): string {
+  return scanTarget.replace(/"((?:""|[^"])+)"/g, (_, inner: string) => {
+    const unquoted = inner.replace(/""/g, '"');
+    return ` ${unquoted} `;
+  });
+}
 
   /**
    * Strips SQL comments and replaces string literal contents with empty quotes ''
@@ -35,11 +64,21 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
         continue;
       }
 
-      // Block comment /* ... */
+      // Nested block comment /* /* ... */ */ (PostgreSQL supports nesting)
       if (ch === '/' && next === '*') {
         i += 2;
-        while (i < sql.length && !(sql[i] === '*' && sql[i + 1] === '/')) i++;
-        i += 2;
+        let depth = 1;
+        while (i < sql.length && depth > 0) {
+          if (sql[i] === '/' && sql[i + 1] === '*') {
+            depth++;
+            i += 2;
+          } else if (sql[i] === '*' && sql[i + 1] === '/') {
+            depth--;
+            i += 2;
+          } else {
+            i++;
+          }
+        }
         out += ' ';
         continue;
       }
@@ -87,22 +126,16 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
         continue;
       }
 
-      // PostgreSQL dollar-quoted string $tag$...$tag$
-      if (ch === '$') {
-        const match = sql.slice(i).match(/^\$([a-zA-Z_][a-zA-Z0-9_]*)?\$/);
-        if (match) {
-          const tag = match[0];
-          const endIdx = sql.indexOf(tag, i + tag.length);
-          if (endIdx !== -1) {
-            if (stripCommentsOnly) {
-              out += sql.slice(i, endIdx + tag.length);
-            } else {
-              out += "''";
-            }
-            i = endIdx + tag.length;
-            continue;
-          }
+      // PostgreSQL dollar-quoted string $tag$...$tag$ (ASCII and non-ASCII tags, not attached to identifiers)
+      const dollarSpan = matchDollarQuoteSpan(sql, i);
+      if (dollarSpan) {
+        if (stripCommentsOnly) {
+          out += sql.slice(i, dollarSpan.endIdx + dollarSpan.tag.length);
+        } else {
+          out += "''";
         }
+        i = dollarSpan.endIdx + dollarSpan.tag.length;
+        continue;
       }
 
       out += ch;
@@ -119,17 +152,20 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
     for (let i = 0; i < sql.length; i++) {
       const ch = sql[i];
       const prev = i > 0 ? sql[i - 1] : '';
-      const isIdentChar = /[a-zA-Z0-9_$]/.test(prev);
+      const isIdentPrev = isPgIdentChar(prev);
 
-      if (!isIdentChar && (ch === 'E' || ch === 'e') && sql[i + 1] === "'") {
+      if (!isIdentPrev && (ch === 'E' || ch === 'e') && sql[i + 1] === "'") {
         return true;
       }
       if (
-        !isIdentChar &&
+        !isIdentPrev &&
         (ch === 'U' || ch === 'u') &&
         sql[i + 1] === '&' &&
         (sql[i + 2] === "'" || sql[i + 2] === '"')
       ) {
+        return true;
+      }
+      if (!isIdentPrev && ch === '$' && DOLLAR_QUOTE_TAG_REGEX.test(sql.slice(i))) {
         return true;
       }
 
@@ -157,15 +193,6 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
           }
           i++;
         }
-      } else if (ch === '$') {
-        const match = sql.slice(i).match(/^\$([a-zA-Z_][a-zA-Z0-9_]*)?\$/);
-        if (match) {
-          const tag = match[0];
-          const endIdx = sql.indexOf(tag, i + tag.length);
-          if (endIdx !== -1) {
-            i = endIdx + tag.length - 1;
-          }
-        }
       }
     }
     return false;
@@ -188,18 +215,15 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
             continue;
           }
           inDouble = !inDouble;
-        } else if (ch === '$' && !inSingle && !inDouble) {
-          const match = cleanedSql.slice(i).match(/^\$([a-zA-Z_][a-zA-Z0-9_]*)?\$/);
-          if (match) {
-            const tag = match[0];
-            const endIdx = cleanedSql.indexOf(tag, i + tag.length);
-            if (endIdx !== -1) {
-              i = endIdx + tag.length - 1;
-              continue;
-            }
+        } else if (!inSingle && !inDouble) {
+          const dollarSpan = matchDollarQuoteSpan(cleanedSql, i);
+          if (dollarSpan) {
+            i = dollarSpan.endIdx + dollarSpan.tag.length - 1;
+            continue;
           }
-        } else if (ch === ';' && !inSingle && !inDouble) {
-          return true;
+          if (ch === ';') {
+            return true;
+          }
         }
       }
       return false;
@@ -210,12 +234,13 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
       cteNames: Set<string>,
       tables: Set<string>,
       schemas: Set<string>,
-      statementTypes: Set<string>
+      statementTypes: Set<string>,
+      functions: Set<string>
     ): void {
       if (!node || typeof node !== 'object') return;
       if (Array.isArray(node)) {
         for (const item of node) {
-          collectAstMetadata(item, cteNames, tables, schemas, statementTypes);
+          collectAstMetadata(item, cteNames, tables, schemas, statementTypes, functions);
         }
         return;
       }
@@ -232,6 +257,28 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
         }
       }
 
+      if ((record.type === 'function' || record.type === 'aggr_func') && record.name) {
+        const fnNameObj = record.name as Record<string, unknown> | string;
+        if (typeof fnNameObj === 'string') {
+          functions.add(fnNameObj.toLowerCase());
+        } else if (typeof fnNameObj === 'object') {
+          const schemaObj = fnNameObj.schema as Record<string, unknown> | undefined;
+          if (schemaObj && typeof schemaObj.value === 'string' && schemaObj.value.trim()) {
+            schemas.add(schemaObj.value.toLowerCase());
+          }
+          const nameParts = fnNameObj.name;
+          if (Array.isArray(nameParts)) {
+            const joined = nameParts
+              .map((p) => (p && typeof p === 'object' ? String((p as Record<string, unknown>).value ?? '') : ''))
+              .filter(Boolean)
+              .join('.');
+            if (joined) functions.add(joined.toLowerCase());
+          } else if (typeof fnNameObj.value === 'string') {
+            functions.add(fnNameObj.value.toLowerCase());
+          }
+        }
+      }
+
       // Register CTE names so we don't mistake a CTE alias for an unknown physical table
       if (Array.isArray(record.with)) {
         for (const cte of record.with) {
@@ -243,7 +290,7 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
             } else if (nameObj && typeof nameObj.value === 'string') {
               cteNames.add(nameObj.value.toLowerCase());
             }
-            collectAstMetadata(cteRec.stmt, cteNames, tables, schemas, statementTypes);
+            collectAstMetadata(cteRec.stmt, cteNames, tables, schemas, statementTypes, functions);
           }
         }
       }
@@ -260,10 +307,10 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
               tables.add(itemRec.table.toLowerCase());
             }
             if (itemRec.expr) {
-              collectAstMetadata(itemRec.expr, cteNames, tables, schemas, statementTypes);
+              collectAstMetadata(itemRec.expr, cteNames, tables, schemas, statementTypes, functions);
             }
             if (itemRec.on) {
-              collectAstMetadata(itemRec.on, cteNames, tables, schemas, statementTypes);
+              collectAstMetadata(itemRec.on, cteNames, tables, schemas, statementTypes, functions);
             }
           }
         }
@@ -273,7 +320,7 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
       for (const [key, val] of Object.entries(record)) {
         if (key === 'with' || key === 'from') continue;
         if (val && typeof val === 'object') {
-          collectAstMetadata(val, cteNames, tables, schemas, statementTypes);
+          collectAstMetadata(val, cteNames, tables, schemas, statementTypes, functions);
         }
       }
     }
@@ -386,13 +433,13 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
         };
       }
 
-      // 0. Reject PostgreSQL C-style escape strings (E'...') and Unicode escape literals/identifiers (U&'...', U&"...")
+      // 0. Reject PostgreSQL C-style escape strings (E'...'), Unicode escape literals/identifiers (U&'...'), and dollar-quoted ($...$) strings
       if (hasPostgresEscapeOrUnicodeSyntax(cleaned)) {
         return {
           isValid: false,
           sanitizedSql: cleaned,
           errors: [
-            'Security violation: PostgreSQL escape-string (E\'...\') and Unicode-escape (U&\'...\') literals are prohibited.',
+            'Security violation: PostgreSQL escape-string (E\'...\'), Unicode-escape (U&\'...\'), and dollar-quoted ($...$) literals are prohibited.',
           ],
           warnings: [],
           referencedTables: [],
@@ -400,6 +447,8 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
           securityBlocked: true,
         };
       }
+
+      const normalizedScanTarget = normalizeQuotedIdentifiers(scanTarget);
 
       // 1. Reject multiple statements
       if (hasMultipleStatements(cleaned)) {
@@ -443,8 +492,10 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
         };
       }
 
-      // 3. Reject dangerous PostgreSQL system functions
-      const forbiddenFn = scanTarget.match(FORBIDDEN_FUNCTIONS_REGEX);
+      // 3. Reject dangerous PostgreSQL system functions (including double-quoted / schema-qualified forms)
+      const forbiddenFn =
+        scanTarget.match(FORBIDDEN_FUNCTIONS_REGEX) ??
+        normalizedScanTarget.match(FORBIDDEN_FUNCTIONS_REGEX);
       if (forbiddenFn) {
         return {
           isValid: false,
@@ -459,8 +510,10 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
         };
       }
 
-      // 4. Reject unauthorized internal/system schemas or application tables
-      const forbiddenSchema = scanTarget.match(FORBIDDEN_SCHEMAS_OR_TABLES_REGEX);
+      // 4. Reject unauthorized internal/system schemas, application tables, or their sequences
+      const forbiddenSchema =
+        scanTarget.match(FORBIDDEN_SCHEMAS_OR_TABLES_REGEX) ??
+        normalizedScanTarget.match(FORBIDDEN_SCHEMAS_OR_TABLES_REGEX);
       if (forbiddenSchema) {
         return {
           isValid: false,
@@ -495,6 +548,7 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
       const rawTables = new Set<string>();
       const schemas = new Set<string>();
       const statementTypes = new Set<string>();
+      const astFunctions = new Set<string>();
 
       try {
         ast = sqlParser.astify(cleaned, { database: 'PostgresQL' });
@@ -527,91 +581,251 @@ const ALLOWED_TABLES_SET = new Set<string>(config.allowedAnalyticsTables);
           };
         }
 
-        collectAstMetadata(root, cteNames, rawTables, schemas, statementTypes);
+        collectAstMetadata(root, cteNames, rawTables, schemas, statementTypes, astFunctions);
       } catch (parseErr: unknown) {
         // Some valid PostgreSQL syntax (e.g. FILTER (WHERE ...), ::numeric(12,2), DATE_TRUNC with INTERVAL)
         // can occasionally trip node-sql-parser. Check if it's purely a parser dialect quirk vs real syntax error.
         const msg = parseErr instanceof Error ? parseErr.message : String(parseErr);
-        // Strip PostgreSQL expressions that legitimately contain FROM inside parentheses (EXTRACT, TRIM, SUBSTRING, OVERLAY)
+
+        // Replace only top-level FROM syntax keywords inside EXTRACT/TRIM/SUBSTRING/OVERLAY calls
+        // without erasing scalar subqueries nested inside them.
         const stripFromFunctions = (input: string): string => {
-          const re = /\b(?:EXTRACT|TRIM|SUBSTRING|OVERLAY)\s*\(/gi;
-          let result = '';
-          let cursor = 0;
-          let match: RegExpExecArray | null;
-          while ((match = re.exec(input)) !== null) {
-            result += input.slice(cursor, match.index) + ' __pg_expr__ ';
-            let depth = 1;
-            let pos = re.lastIndex;
-            while (pos < input.length && depth > 0) {
-              if (input[pos] === '(') depth++;
-              else if (input[pos] === ')') depth--;
-              pos++;
-            }
-            cursor = pos;
-            re.lastIndex = pos;
+          const fnStartRe = /\b(?:EXTRACT|TRIM|SUBSTRING|OVERLAY)\s*\(/gi;
+          const fnSpans: Array<{ start: number; end: number }> = [];
+          let m: RegExpExecArray | null;
+          while ((m = fnStartRe.exec(input)) !== null) {
+            fnSpans.push({ start: m.index, end: fnStartRe.lastIndex - 1 });
           }
-          return result + input.slice(cursor);
+          if (fnSpans.length === 0) return input;
+
+          // Replace depth-1 FROM keywords inside matching function calls
+          let out = '';
+          let i = 0;
+          const spanStack: number[] = [];
+          let parenDepth = 0;
+
+          while (i < input.length) {
+            if (input[i] === '"') {
+              out += '"';
+              i++;
+              while (i < input.length) {
+                out += input[i];
+                if (input[i] === '"') {
+                  if (input[i + 1] === '"') {
+                    out += '"';
+                    i += 2;
+                    continue;
+                  }
+                  i++;
+                  break;
+                }
+                i++;
+              }
+              continue;
+            }
+
+            if (input[i] === '(') {
+              parenDepth++;
+              if (fnSpans.some((sp) => sp.end === i)) {
+                spanStack.push(parenDepth);
+              }
+              out += '(';
+              i++;
+              continue;
+            }
+
+            if (input[i] === ')') {
+              if (spanStack.length > 0 && spanStack[spanStack.length - 1] === parenDepth) {
+                spanStack.pop();
+              }
+              parenDepth = Math.max(0, parenDepth - 1);
+              out += ')';
+              i++;
+              continue;
+            }
+
+            if (
+              spanStack.length > 0 &&
+              spanStack[spanStack.length - 1] === parenDepth &&
+              (input[i] === 'F' || input[i] === 'f') &&
+              (i === 0 || !/[a-zA-Z0-9_$]/.test(input[i - 1])) &&
+              /^from\b/i.test(input.slice(i))
+            ) {
+              out += '__pg_from__';
+              i += 4;
+              continue;
+            }
+
+            out += input[i];
+            i++;
+          }
+          return out;
         };
+
         const fallbackTarget = stripFromFunctions(scanTarget).replace(
           /\bIS\s+(?:NOT\s+)?DISTINCT\s+FROM\b/gi,
           ' = '
         );
 
-        // Fallback table extraction ONLY for PostgreSQL-specific valid SELECT constructs
-        const cteMatches = [...fallbackTarget.matchAll(/\bWITH\s+(?:RECURSIVE\s+)?([a-z_][a-z0-9_]*)\s+AS\s*\(|,\s*([a-z_][a-z0-9_]*)\s+AS\s*\(/gi)];
-        for (const m of cteMatches) {
-          const name = (m[1] || m[2] || '').toLowerCase();
-          if (name) cteNames.add(name);
-        }
+        const unquoteIdent = (raw: string) => raw.replace(/^"|"$/g, '').replace(/""/g, '"').toLowerCase();
+        const ignoredRelationTokens = new Set([
+          'select',
+          'lateral',
+          'only',
+          'unnest',
+          'generate_series',
+          '__paren__',
+          '__pg_from__',
+        ]);
 
-        const unquoteIdent = (raw: string) => raw.replace(/^"|"$/g, '').toLowerCase();
-        const tableMatches = [
-          ...fallbackTarget.matchAll(
-            /\b(?:FROM|JOIN)\s+(?:([a-z_][a-z0-9_]*|"[^"]+")\.)?([a-z_][a-z0-9_]*|"[^"]+")/gi
-          ),
-        ];
-        for (const m of tableMatches) {
-          if (m[1]) schemas.add(unquoteIdent(m[1]));
-          if (m[2]) {
-            const tbl = unquoteIdent(m[2]);
-            // Exclude keywords like LATERAL or subqueries
-            if (!['select', 'lateral', 'unnest', 'generate_series'].includes(tbl)) {
-              rawTables.add(tbl);
+        const scanFromSegments = (segment: string): void => {
+          let flat = '';
+          let i = 0;
+          while (i < segment.length) {
+            if (segment[i] === '"') {
+              flat += '"';
+              i++;
+              while (i < segment.length) {
+                flat += segment[i];
+                if (segment[i] === '"') {
+                  if (segment[i + 1] === '"') {
+                    flat += '"';
+                    i += 2;
+                    continue;
+                  }
+                  i++;
+                  break;
+                }
+                i++;
+              }
+              continue;
+            }
+            if (segment[i] === '(') {
+              const start = i + 1;
+              let depth = 1;
+              i++;
+              while (i < segment.length && depth > 0) {
+                if (segment[i] === '"') {
+                  i++;
+                  while (i < segment.length) {
+                    if (segment[i] === '"') {
+                      if (segment[i + 1] === '"') {
+                        i += 2;
+                        continue;
+                      }
+                      i++;
+                      break;
+                    }
+                    i++;
+                  }
+                  continue;
+                }
+                if (segment[i] === '(') depth++;
+                else if (segment[i] === ')') depth--;
+                i++;
+              }
+              const inner = depth === 0 ? segment.slice(start, i - 1) : segment.slice(start);
+              scanFromSegments(inner);
+              flat += ' __paren__ ';
+              continue;
+            }
+            flat += segment[i];
+            i++;
+          }
+
+          const cteMatches = [
+            ...flat.matchAll(
+              /\bWITH\s+(?:RECURSIVE\s+)?([a-z_][a-z0-9_$]*|"[^"]+")\s+AS\s+__paren__|,\s*([a-z_][a-z0-9_$]*|"[^"]+")\s+AS\s+__paren__/gi
+            ),
+          ];
+          for (const m of cteMatches) {
+            const name = unquoteIdent(m[1] || m[2] || '');
+            if (name) cteNames.add(name);
+          }
+
+          const fromClauses = [
+            ...flat.matchAll(
+              /\bFROM\b([\s\S]*?)(?=\b(?:WHERE|GROUP|HAVING|WINDOW|ORDER|LIMIT|FETCH|OFFSET|FOR|UNION|INTERSECT|EXCEPT)\b|$)/gi
+            ),
+          ];
+          for (const fc of fromClauses) {
+            for (const part of fc[1].split(',')) {
+              const leading = part
+                .trim()
+                .replace(/^(?:ONLY|LATERAL)\s+/i, '')
+                .match(/^(?:([a-z_][a-z0-9_$]*|"[^"]+")\.)?([a-z_][a-z0-9_$]*|"[^"]+")/i);
+              if (leading) {
+                if (leading[1]) schemas.add(unquoteIdent(leading[1]));
+                if (leading[2]) {
+                  const tbl = unquoteIdent(leading[2]);
+                  if (!ignoredRelationTokens.has(tbl)) rawTables.add(tbl);
+                }
+              }
+
+              const joinMatches = [
+                ...part.matchAll(
+                  /\bJOIN\s+(?:ONLY\s+)?(?:LATERAL\s+)?(?:([a-z_][a-z0-9_$]*|"[^"]+")\.)?([a-z_][a-z0-9_$]*|"[^"]+")/gi
+                ),
+              ];
+              for (const jm of joinMatches) {
+                if (jm[1]) schemas.add(unquoteIdent(jm[1]));
+                if (jm[2]) {
+                  const tbl = unquoteIdent(jm[2]);
+                  if (!ignoredRelationTokens.has(tbl)) rawTables.add(tbl);
+                }
+              }
+            }
+          }
+        };
+
+        scanFromSegments(fallbackTarget);
+
+        // If the query has unbalanced parentheses (outside identifiers/literals) or obvious broken syntax, flag invalid
+        let parenBalance = 0;
+        let unbalanced = false;
+        for (let i = 0; i < scanTarget.length; i++) {
+          if (scanTarget[i] === '"') {
+            i++;
+            while (i < scanTarget.length) {
+              if (scanTarget[i] === '"') {
+                if (scanTarget[i + 1] === '"') {
+                  i += 2;
+                  continue;
+                }
+                break;
+              }
+              i++;
+            }
+            continue;
+          }
+          if (scanTarget[i] === '(') parenBalance++;
+          else if (scanTarget[i] === ')') {
+            parenBalance--;
+            if (parenBalance < 0) {
+              unbalanced = true;
+              break;
             }
           }
         }
-
-        // Also catch comma-separated FROM tables (e.g. FROM orders o, secret_table s)
-        const fromClauseMatches = [
-          ...fallbackTarget.matchAll(
-            /\bFROM\s+([^;()]+?)(?=\b(?:WHERE|GROUP|HAVING|ORDER|LIMIT|FETCH|UNION|INTERSECT|EXCEPT|JOIN|LEFT|RIGHT|INNER|OUTER|FULL)\b|$)/gi
-          ),
-        ];
-        for (const fc of fromClauseMatches) {
-          for (const part of fc[1].split(',').slice(1)) {
-            const commaTbl = part.trim().match(/^(?:([a-z_][a-z0-9_]*|"[^"]+")\.)?([a-z_][a-z0-9_]*|"[^"]+")(?:\s+(?:AS\s+)?[a-z_][a-z0-9_]*)?\s*$/i);
-            if (commaTbl) {
-              if (commaTbl[1]) schemas.add(unquoteIdent(commaTbl[1]));
-              if (commaTbl[2]) rawTables.add(unquoteIdent(commaTbl[2]));
-            }
-          }
-        }
-
-        // If the query has unbalanced parentheses or obvious broken syntax, flag invalid so SQL Correction can fix it
-        const openParens = (scanTarget.match(/\(/g) || []).length;
-        const closeParens = (scanTarget.match(/\)/g) || []).length;
-        if (openParens !== closeParens || rawTables.size === 0) {
+        if (unbalanced || parenBalance !== 0 || rawTables.size === 0) {
           errors.push(`SQL syntax validation error: ${msg}`);
         } else {
           warnings.push('Validated PostgreSQL-extended syntax with strict read-only lexical & table guards.');
         }
       }
 
-      // 7. Verify all AST statement types are strictly SELECT
+      // 7. Verify all AST statement types are strictly SELECT and functions are safe
       if (astParsed) {
         for (const st of statementTypes) {
           if (st !== 'select') {
             errors.push(`Security violation: Nested "${st.toUpperCase()}" statement is not permitted.`);
+          }
+        }
+        for (const fn of astFunctions) {
+          if (FORBIDDEN_FUNCTION_NAME_REGEX.test(fn)) {
+            errors.push(
+              `Security violation: Function "${fn}" is prohibited in read-only analytics mode.`
+            );
           }
         }
       }

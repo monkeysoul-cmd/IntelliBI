@@ -96,6 +96,7 @@ export interface AgentWorkflowState {
   conversationHistory: ConversationTurn[];
   maxRows: number;
   timeoutMs: number;
+  abortSignal?: AbortSignal;
 
   // Node 1
   analysis?: QueryAnalysisResult;

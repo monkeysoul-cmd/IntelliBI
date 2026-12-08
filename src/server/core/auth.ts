@@ -30,15 +30,26 @@ export function verifyDummyPassword(password: string): Promise<boolean> {
   return bcrypt.compare(password, DUMMY_PASSWORD_HASH);
 }
 
-export function signAuthToken(user: AuthUser): string {
+export interface VerifiedAuthToken extends AuthUser {
+  tokenVersion: number;
+}
+
+export class DemoModeDisabledError extends Error {
+  constructor(message = 'Demo mode is disabled in this environment.') {
+    super(message);
+    this.name = 'DemoModeDisabledError';
+  }
+}
+
+export function signAuthToken(user: AuthUser, tokenVersion = 0): string {
   return jwt.sign(
-    { sub: user.id, email: user.email, name: user.name, role: user.role },
+    { sub: user.id, email: user.email, name: user.name, role: user.role, ver: tokenVersion },
     config.jwtSecret,
     { algorithm: 'HS256', expiresIn: config.jwtExpiresIn }
   );
 }
 
-export function verifyAuthToken(token: string): AuthUser | null {
+export function verifyAuthToken(token: string): VerifiedAuthToken | null {
   try {
     const decoded = jwt.verify(token, config.jwtSecret, {
       algorithms: ['HS256'],
@@ -47,9 +58,11 @@ export function verifyAuthToken(token: string): AuthUser | null {
       email: string;
       name: string;
       role: string;
+      ver?: number;
     };
     const id = Number(decoded.sub);
-    if (!Number.isInteger(id) || id <= 0) {
+    const tokenVersion = typeof decoded.ver === 'number' && Number.isInteger(decoded.ver) ? decoded.ver : -1;
+    if (!Number.isInteger(id) || id <= 0 || tokenVersion < 0) {
       return null;
     }
     return {
@@ -57,28 +70,38 @@ export function verifyAuthToken(token: string): AuthUser | null {
       email: decoded.email,
       name: decoded.name,
       role: decoded.role,
+      tokenVersion,
     };
   } catch {
     return null;
   }
 }
 
-export async function getDefaultDemoUser(): Promise<AuthUser> {
+export async function revokeUserTokens(userId: number): Promise<void> {
   const pg = await getDb();
-  const res = await pg.query<AuthUser>(
-    'SELECT id, name, email, role FROM app_users WHERE email = $1 LIMIT 1',
+  await pg.query(
+    'UPDATE app_users SET token_version = token_version + 1 WHERE id = $1',
+    [userId]
+  );
+}
+
+export async function getDefaultDemoUser(): Promise<{ user: AuthUser; tokenVersion: number }> {
+  if (!config.enableDemoMode) {
+    throw new DemoModeDisabledError();
+  }
+  const pg = await getDb();
+  const res = await pg.query<AuthUser & { token_version: number }>(
+    'SELECT id, name, email, role, token_version FROM app_users WHERE email = $1 LIMIT 1',
     ['demo@intellibi.ai']
   );
-  if (res.rows[0]) {
-    return res.rows[0];
+  const row = res.rows[0];
+  if (!row) {
+    throw new Error('Default demo workspace user is not initialized.');
   }
-  const anyUser = await pg.query<AuthUser>(
-    'SELECT id, name, email, role FROM app_users ORDER BY id ASC LIMIT 1'
-  );
-  if (!anyUser.rows[0]) {
-    throw new Error('Default workspace user not initialized.');
-  }
-  return anyUser.rows[0];
+  return {
+    user: { id: row.id, name: row.name, email: row.email, role: row.role },
+    tokenVersion: row.token_version ?? 0,
+  };
 }
 
 /**
@@ -105,16 +128,21 @@ export async function requireAuth(
     }
 
     const pg = await getDb();
-    const userRes = await pg.query<AuthUser>(
-      'SELECT id, name, email, role FROM app_users WHERE id = $1 LIMIT 1',
+    const userRes = await pg.query<AuthUser & { token_version: number }>(
+      'SELECT id, name, email, role, token_version FROM app_users WHERE id = $1 LIMIT 1',
       [decoded.id]
     );
-    if (!userRes.rows[0]) {
+    const row = userRes.rows[0];
+    if (!row) {
       res.status(401).json({ error: 'User account not found.' });
       return;
     }
+    if ((row.token_version ?? 0) !== decoded.tokenVersion) {
+      res.status(401).json({ error: 'Session has been signed out or revoked. Please sign in again.' });
+      return;
+    }
 
-    req.user = userRes.rows[0];
+    req.user = { id: row.id, name: row.name, email: row.email, role: row.role };
     next();
   } catch (err) {
     next(err);

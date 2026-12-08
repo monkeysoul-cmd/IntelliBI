@@ -1,5 +1,6 @@
 import { ThinkingLevel, Type } from '@google/genai';
 import { getActiveModelName, getGeminiClient, parseGeminiJson, withGeminiRetry } from '../core/gemini.ts';
+import { validateAndSanitizeSql } from './sqlValidator.ts';
 import type {
   ConversationTurn,
   QueryAnalysisResult,
@@ -20,7 +21,8 @@ export async function generateSqlQuery(
   analysis: QueryAnalysisResult,
   schemaContext: SchemaContextResult,
   conversationHistory: ConversationTurn[],
-  maxRows: number
+  maxRows: number,
+  abortSignal?: AbortSignal
 ): Promise<GeneratedSqlPayload> {
   const ai = getGeminiClient();
   const model = getActiveModelName();
@@ -29,10 +31,13 @@ export async function generateSqlQuery(
     conversationHistory.length > 0
       ? conversationHistory
         .slice(-3)
-        .map(
-          (turn, idx) =>
-            `Previous Turn ${idx + 1}:\nQuestion: ${turn.question}\nSQL: ${turn.generatedSql ?? 'N/A'}`
-        )
+        .map((turn, idx) => {
+          const validatedPrevSql =
+            turn.generatedSql && validateAndSanitizeSql(turn.generatedSql, maxRows).isValid
+              ? turn.generatedSql
+              : 'Omitted';
+          return `Previous Turn ${idx + 1}:\nQuestion: ${turn.question}\nSQL: ${validatedPrevSql}`;
+        })
         .join('\n\n')
       : 'None.';
 
@@ -66,31 +71,35 @@ Strict PostgreSQL Rules:
 6. Include an explicit LIMIT <= ${maxRows} on multi-row queries.
 7. Exclude cancelled orders (order_status <> 'Cancelled') when measuring revenue or sales unless the user explicitly asks about cancellations or order statuses.`;
 
-  const response = await withGeminiRetry(() =>
-    ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        systemInstruction:
-          'You are Node 3 (SQL Generation Agent) for IntelliBI. You write accurate, clean PostgreSQL queries strictly adhering to the provided schema. Return valid JSON matching the schema.',
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            sql: {
-              type: Type.STRING,
-              description: 'A single valid PostgreSQL SELECT query without markdown fences.',
+  const response = await withGeminiRetry(
+    () =>
+      ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          abortSignal,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          systemInstruction:
+            'You are Node 3 (SQL Generation Agent) for IntelliBI. You write accurate, clean PostgreSQL queries strictly adhering to the provided schema. Return valid JSON matching the schema.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              sql: {
+                type: Type.STRING,
+                description: 'A single valid PostgreSQL SELECT query without markdown fences.',
+              },
+              explanation: {
+                type: Type.STRING,
+                description: 'Clear 1-2 sentence human-readable explanation of what the query calculates.',
+              },
             },
-            explanation: {
-              type: Type.STRING,
-              description: 'Clear 1-2 sentence human-readable explanation of what the query calculates.',
-            },
+            required: ['sql', 'explanation'],
           },
-          required: ['sql', 'explanation'],
         },
-      },
-    })
+      }),
+    2,
+    abortSignal
   );
 
   const parsed = parseGeminiJson<Partial<GeneratedSqlPayload>>(response.text, {});
@@ -110,7 +119,8 @@ export async function correctSqlQuery(
   errorMessage: string,
   schemaContext: SchemaContextResult,
   maxRows: number,
-  attemptNumber: number
+  attemptNumber: number,
+  abortSignal?: AbortSignal
 ): Promise<GeneratedSqlPayload> {
   const ai = getGeminiClient();
   const model = getActiveModelName();
@@ -136,25 +146,29 @@ Fix Requirements:
 3. Ensure the query is a single read-only SELECT (or WITH ... SELECT) with LIMIT <= ${maxRows}.
 4. Do not repeat the same syntax or column error.`;
 
-  const response = await withGeminiRetry(() =>
-    ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        systemInstruction:
-          'You are Node 6 (SQL Correction Agent) for IntelliBI. Fix the broken PostgreSQL query cleanly using only verified schema columns. Return valid JSON.',
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            sql: { type: Type.STRING },
-            explanation: { type: Type.STRING },
+  const response = await withGeminiRetry(
+    () =>
+      ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          abortSignal,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          systemInstruction:
+            'You are Node 6 (SQL Correction Agent) for IntelliBI. Fix the broken PostgreSQL query cleanly using only verified schema columns. Return valid JSON.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              sql: { type: Type.STRING },
+              explanation: { type: Type.STRING },
+            },
+            required: ['sql', 'explanation'],
           },
-          required: ['sql', 'explanation'],
         },
-      },
-    })
+      }),
+    2,
+    abortSignal
   );
 
   const parsed = parseGeminiJson<Partial<GeneratedSqlPayload>>(response.text, {});

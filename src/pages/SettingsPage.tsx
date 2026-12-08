@@ -32,7 +32,7 @@ export function SettingsPage() {
     setSaving(true);
     try {
       const sanitizedRows = Math.min(Math.max(Number(maxRows) || 250, 10), 1000);
-      const sanitizedTimeout = Math.min(Math.max(Number(queryTimeoutMs) || 5000, 1000), 30000);
+      const sanitizedTimeout = Math.min(Math.max(Number(queryTimeoutMs) || 5000, 1000), 10000);
       setMaxRows(sanitizedRows);
       setQueryTimeoutMs(sanitizedTimeout);
       await updateSettings({ maxRows: sanitizedRows, queryTimeoutMs: sanitizedTimeout });
@@ -93,13 +93,13 @@ export function SettingsPage() {
                 htmlFor="setting-timeout"
                 className="block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]"
               >
-                Statement timeout ms (1,000–30,000)
+                Statement timeout ms (1,000–10,000)
               </label>
               <input
                 id="setting-timeout"
                 type="number"
                 min={1000}
-                max={30000}
+                max={10000}
                 step={500}
                 value={queryTimeoutMs}
                 onChange={(e) => setQueryTimeoutMs(Number(e.target.value))}

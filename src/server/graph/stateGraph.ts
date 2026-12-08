@@ -5,6 +5,8 @@ import type {
   ConversationTurn,
   GraphStreamEvent,
 } from '../agents/types.ts';
+import { config } from '../core/config.ts';
+import { createAbortError } from '../core/gemini.ts';
 import { analyzeUserQuery } from '../agents/queryAnalyzer.ts';
 import { gatherSchemaIntelligence } from '../agents/schemaIntelligence.ts';
 import { correctSqlQuery, generateSqlQuery } from '../agents/sqlGenerator.ts';
@@ -87,6 +89,9 @@ export class StateGraph {
     const maxSteps = 20;
 
     while (current !== END_NODE && guardSteps < maxSteps) {
+      if (state.abortSignal?.aborted) {
+        throw createAbortError('Workflow cancelled because the client disconnected.');
+      }
       guardSteps++;
       const handler = this.nodes.get(current);
       if (!handler) {
@@ -104,6 +109,9 @@ export class StateGraph {
 
       try {
         const detail = await handler(state);
+        if (state.abortSignal?.aborted) {
+          throw createAbortError('Workflow cancelled because the client disconnected.');
+        }
         const durationMs = Math.max(1, Date.now() - start);
         const stepStatus =
           current === 'sql_validation' && state.validation && !state.validation.isValid
@@ -170,7 +178,11 @@ export function buildAnalyticsWorkflow(deps: WorkflowDependencies): StateGraph {
 
   // Node 1: User Query Analyzer
   graph.addNode('query_analyzer', async (state) => {
-    const analysis = await deps.analyzeQuery(state.question, state.conversationHistory);
+    const analysis = await deps.analyzeQuery(
+      state.question,
+      state.conversationHistory,
+      state.abortSignal
+    );
     state.analysis = analysis;
 
     if (analysis.intent === 'unsafe_request') {
@@ -219,7 +231,8 @@ export function buildAnalyticsWorkflow(deps: WorkflowDependencies): StateGraph {
       state.analysis!,
       state.schemaContext!,
       state.conversationHistory,
-      state.maxRows
+      state.maxRows,
+      state.abortSignal
     );
     state.generatedSql = generated.sql;
     state.sqlExplanation = generated.explanation;
@@ -278,7 +291,8 @@ export function buildAnalyticsWorkflow(deps: WorkflowDependencies): StateGraph {
       state.lastError ?? 'Unknown SQL error',
       state.schemaContext!,
       state.maxRows,
-      state.retryCount
+      state.retryCount,
+      state.abortSignal
     );
     state.generatedSql = corrected.sql;
     state.sqlExplanation = corrected.explanation;
@@ -309,7 +323,11 @@ export function buildAnalyticsWorkflow(deps: WorkflowDependencies): StateGraph {
   // Node 9: Response Generation Agent
   graph.addNode('response_generation', async (state) => {
     if (state.executionStatus === 'failed') {
-      state.finalAnswer = `I could not execute a valid query for this question after ${state.retryCount} automatic correction attempts. Last database error: ${state.lastError ?? 'Unknown error'}. Try rephrasing the question or specifying exact table fields from the Data Sources tab.`;
+      const errorDetail =
+        config.nodeEnv === 'production'
+          ? 'Please try rephrasing the question or specifying exact table fields from the Data Sources tab.'
+          : `Last database error: ${state.lastError ?? 'Unknown error'}. Try rephrasing the question or specifying exact table fields from the Data Sources tab.`;
+      state.finalAnswer = `I could not execute a valid query for this question after ${state.retryCount} automatic correction attempts. ${errorDetail}`;
       state.recommendations = [
         'Inspect available tables and column names under Data Sources.',
         'Break complex multi-step questions into a narrower analytical query.',
@@ -322,7 +340,8 @@ export function buildAnalyticsWorkflow(deps: WorkflowDependencies): StateGraph {
       state.generatedSql ?? '',
       state.executionResult?.rows ?? [],
       state.dataAnalysis!,
-      state.visualization!
+      state.visualization!,
+      state.abortSignal
     );
     state.finalAnswer = generated.answer;
     if (state.dataAnalysis) {
@@ -387,6 +406,7 @@ export async function runAnalyticsWorkflow(params: {
   conversationHistory: ConversationTurn[];
   maxRows: number;
   timeoutMs: number;
+  abortSignal?: AbortSignal;
   onEvent?: (event: GraphStreamEvent) => void;
 }): Promise<AgentWorkflowState> {
   const graph = buildAnalyticsWorkflow({
@@ -408,6 +428,7 @@ export async function runAnalyticsWorkflow(params: {
     conversationHistory: params.conversationHistory,
     maxRows: params.maxRows,
     timeoutMs: params.timeoutMs,
+    abortSignal: params.abortSignal,
     retryCount: 0,
     maxRetries: 2,
     lastError: null,

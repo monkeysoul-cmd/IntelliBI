@@ -5,7 +5,7 @@ import { Button, Surface } from '../ui/Primitives';
 import { BrandMark } from '../layout/AppShell';
 
 export function AuthScreen() {
-  const { login, register, loginDemo } = useAuth();
+  const { login, register, loginDemo, demoEnabled } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -189,22 +189,24 @@ export function AuthScreen() {
             </Button>
           </form>
 
-          <div className="pt-4 border-t border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] space-y-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="w-full"
-              onClick={handleDemo}
-              disabled={submitting}
-            >
-              <Terminal className="w-4 h-4 text-[#737373] dark:text-[#85858b]" strokeWidth={1.5} />
-              <span>Open demo workspace</span>
-            </Button>
-            <p className="text-[11px] text-center text-[#737373] dark:text-[#85858b] font-mono">
-              demo@intellibi.ai · DemoPass123!
-            </p>
-          </div>
+          {demoEnabled && (
+            <div className="pt-4 border-t border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] space-y-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="w-full"
+                onClick={handleDemo}
+                disabled={submitting}
+              >
+                <Terminal className="w-4 h-4 text-[#737373] dark:text-[#85858b]" strokeWidth={1.5} />
+                <span>Open demo workspace</span>
+              </Button>
+              <p className="text-[11px] text-center text-[#737373] dark:text-[#85858b] font-mono">
+                demo@intellibi.ai · DemoPass123!
+              </p>
+            </div>
+          )}
         </Surface>
       </div>
     </div>
