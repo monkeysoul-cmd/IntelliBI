@@ -12,9 +12,17 @@ export class GeminiConfigError extends Error {
   }
 }
 
+function resolveGeminiApiKey(): string {
+  const raw = (process.env.GEMINI_API_KEY || config.geminiApiKey).trim();
+  if (!raw || raw === 'MY_GEMINI_API_KEY' || raw === 'your_gemini_api_key') {
+    return '';
+  }
+  return raw;
+}
+
 export function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY || config.geminiApiKey;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  const apiKey = resolveGeminiApiKey();
+  if (!apiKey) {
     throw new GeminiConfigError(
       'GEMINI_API_KEY is not configured. Set a valid GEMINI_API_KEY in your .env file to run AI analysis.'
     );
@@ -106,8 +114,7 @@ export function getActiveModelName(): string {
 }
 
 export function hasGeminiKeyConfigured(): boolean {
-  const apiKey = process.env.GEMINI_API_KEY || config.geminiApiKey;
-  return Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
+  return Boolean(resolveGeminiApiKey());
 }
 
 export async function withGeminiRetry<T>(

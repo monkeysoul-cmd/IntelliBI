@@ -155,6 +155,7 @@ router.get('/revenue', async (req, res) => {
             TO_CHAR(DATE_TRUNC('month', o.order_date), 'YYYY-MM') AS month,
             ROUND(SUM(oi.quantity * oi.unit_price), 2)::float AS revenue,
             COUNT(DISTINCT o.order_id)::int AS orders,
+            ROUND(SUM(oi.quantity * oi.unit_price) / NULLIF(COUNT(DISTINCT o.order_id), 0), 2)::float AS avg_order_value,
             ROUND(SUM(oi.quantity * (oi.unit_price - p.cost)), 2)::float AS gross_profit
           FROM orders o
           JOIN customers c ON o.customer_id = c.customer_id

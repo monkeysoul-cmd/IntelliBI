@@ -158,7 +158,9 @@ router.get('/', async (req: AuthRequest, res) => {
       result_payload: { columns?: string[]; rows?: Record<string, unknown>[] } | null;
       created_at: string;
     }>(
-      `SELECT * FROM app_reports WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 50`,
+      `SELECT id, query_history_id, title, description, question, generated_sql,
+              summary, insights_payload, visualization_config, result_payload, created_at::text
+       FROM app_reports WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 50`,
       [req.user!.id]
     );
 
@@ -205,7 +207,9 @@ router.get('/:reportId', async (req: AuthRequest, res) => {
       result_payload: { columns?: string[]; rows?: Record<string, unknown>[] } | null;
       created_at: string;
     }>(
-      'SELECT * FROM app_reports WHERE id = $1 AND user_id = $2 LIMIT 1',
+      `SELECT id, title, description, question, generated_sql, summary,
+              insights_payload, visualization_config, result_payload, created_at::text
+       FROM app_reports WHERE id = $1 AND user_id = $2 LIMIT 1`,
       [reportId, req.user!.id]
     );
 
