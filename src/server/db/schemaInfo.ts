@@ -138,7 +138,7 @@ export async function inspectAnalyticsSchema(pg: PGlite): Promise<DatabaseSchema
 
   return {
     dialect: 'PostgreSQL',
-    engine: 'PostgreSQL 16 (Embedded PGlite)',
+    engine: 'PostgreSQL (Embedded PGlite)',
     tables,
     relationships,
   };

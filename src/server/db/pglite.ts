@@ -19,7 +19,12 @@ export async function getDb(customDataDir?: string): Promise<PGlite> {
     return dbInstance;
   }
   if (initPromise && !customDataDir) {
-    return initPromise;
+    const existing = await initPromise;
+    if (!(existing as unknown as { closed?: boolean }).closed) {
+      return existing;
+    }
+    dbInstance = null;
+    initPromise = null;
   }
 
   const targetDir = customDataDir ?? config.pgliteDataDir;
@@ -38,9 +43,8 @@ export async function getDb(customDataDir?: string): Promise<PGlite> {
     return loader();
   }
 
-  initPromise = loader().catch((err) => {
+  initPromise = loader().finally(() => {
     initPromise = null;
-    throw err;
   });
   return initPromise;
 }

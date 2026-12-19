@@ -243,6 +243,14 @@ router.post('/query/stream', aiRateLimiter, async (req: AuthRequest, res) => {
     res.write(`data: ${JSON.stringify(event)}\n\n`);
   };
 
+  // Emit standard SSE comment keepalives during long LLM/DB steps so proxies do not close idle streams
+  const heartbeat = setInterval(() => {
+    if (!clientClosed && !abortController.signal.aborted && !res.writableEnded && !res.destroyed) {
+      res.write(': ping\n\n');
+    }
+  }, 10000);
+  heartbeat.unref();
+
   activeAnalyticsWorkflows++;
   try {
     const pg = await getDb();
@@ -279,6 +287,7 @@ router.post('/query/stream', aiRateLimiter, async (req: AuthRequest, res) => {
     sendEvent({ type: 'error', error: formatted.message });
     if (!res.writableEnded) res.end();
   } finally {
+    clearInterval(heartbeat);
     activeAnalyticsWorkflows = Math.max(0, activeAnalyticsWorkflows - 1);
   }
 });

@@ -55,24 +55,24 @@ async function startServer() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const db = await getDb();
-      await Promise.race([
-        db.query('SELECT 1'),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('Health probe timed out')), 1500);
+      if ((db as unknown as { closed?: boolean }).closed) {
+        res.status(503).json({ status: 'degraded', database: 'unavailable' });
+        return;
+      }
+      const probe = await Promise.race<'ok' | 'busy'>([
+        db.query('SELECT 1').then(() => 'ok' as const),
+        new Promise<'busy'>((resolve) => {
+          timer = setTimeout(() => resolve('busy'), 1000);
         }),
       ]);
       res.json({
         status: 'ok',
         service: 'IntelliBI',
-        database: 'postgresql-pglite',
+        database: probe === 'busy' ? 'postgresql-pglite (busy)' : 'postgresql-pglite',
         timestamp: new Date().toISOString(),
       });
-    } catch (err: unknown) {
-      const busy = err instanceof Error && err.message.includes('timed out');
-      res.status(503).json({
-        status: busy ? 'busy' : 'degraded',
-        database: busy ? 'busy' : 'unavailable',
-      });
+    } catch {
+      res.status(503).json({ status: 'degraded', database: 'unavailable' });
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -121,12 +121,21 @@ async function startServer() {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     const indexHtml = path.join(distDir, 'index.html');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res, next) => {
       if (!fs.existsSync(indexHtml)) {
         res.status(503).send('Production build not found. Run "npm run build" first.');
         return;
       }
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(indexHtml, (err) => {
         if (err) next(err);
       });
@@ -148,11 +157,18 @@ async function startServer() {
   });
 
   const shutdown = () => {
+    const forceTimer = setTimeout(() => {
+      httpServer.closeAllConnections?.();
+      pg.close().catch(() => {}).finally(() => process.exit(0));
+    }, 3000);
+    forceTimer.unref();
     httpServer.close(() => {
+      clearTimeout(forceTimer);
       pg.close()
         .catch(() => {})
         .finally(() => process.exit(0));
     });
+    httpServer.closeIdleConnections?.();
   };
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);
