@@ -38,11 +38,11 @@ import { cn } from '../../utils/cn';
 
 const SERIES_COLORS = [
   '#2563eb',
-  '#0ea5e9',
+  '#0284c7',
+  '#475569',
   '#64748b',
   '#94a3b8',
   '#334155',
-  '#cbd5e1',
 ];
 
 interface TooltipPayloadItem {
@@ -62,9 +62,9 @@ function ChartTooltip({ active, payload, label, formatter }: ChartTooltipProps) 
   if (!active || !payload || payload.length === 0) return null;
 
   return (
-    <div className="rounded-lg border border-[#ededed]/[0.12] bg-[#141417]/95 backdrop-blur-sm px-3 py-2 text-xs text-[#ededed] shadow-lg">
+    <div className="rounded-lg border border-[#111827]/[0.1] dark:border-[#eef0f5]/[0.12] bg-white/95 dark:bg-[#11141c]/95 backdrop-blur-sm px-3 py-2 text-xs text-[#111827] dark:text-[#eef0f5] shadow-[0_8px_24px_rgba(17,24,39,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
       {label !== undefined && label !== '' && (
-        <div className="font-mono text-[11px] text-[#a1a1a6] mb-1.5 pb-1 border-b border-[#ededed]/[0.08]">
+        <div className="font-mono text-[11px] text-[#6b7487] dark:text-[#a3a9b8] mb-1.5 pb-1 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
           {String(label)}
         </div>
       )}
@@ -73,14 +73,14 @@ function ChartTooltip({ active, payload, label, formatter }: ChartTooltipProps) 
           const [formattedVal, formattedName] = formatter(entry.value, entry.name);
           return (
             <div key={idx} className="flex items-center justify-between gap-4">
-              <span className="flex items-center gap-1.5 text-[#a1a1a6]">
+              <span className="flex items-center gap-1.5 text-[#4b5565] dark:text-[#a3a9b8]">
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: entry.color || SERIES_COLORS[idx % SERIES_COLORS.length] }}
                 />
                 <span>{formattedName}</span>
               </span>
-              <span className="font-mono tabular-nums font-medium text-[#ededed]">
+              <span className="font-mono tabular-nums font-medium text-[#111827] dark:text-[#eef0f5]">
                 {formattedVal}
               </span>
             </div>
@@ -191,18 +191,18 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
   return (
     <div className="space-y-4">
       {/* Chart Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
         <div>
-          <h3 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
+          <h3 className="text-sm font-medium text-[#111827] dark:text-[#eef0f5]">
             {config.title || 'Query visualization'}
           </h3>
           {config.subtitle && (
-            <p className="text-xs text-[#737373] dark:text-[#85858b] mt-0.5">{config.subtitle}</p>
+            <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5">{config.subtitle}</p>
           )}
         </div>
 
         {availableViews.length > 1 && (
-          <div className="inline-flex items-center p-1 rounded-lg bg-[#f4f4f5] dark:bg-[#1c1c21] border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]">
+          <div className="inline-flex items-center p-1 rounded-lg bg-[#eceff4] dark:bg-[#1a1e28] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
             {availableViews.map((v) => (
               <button
                 key={v}
@@ -211,8 +211,8 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
                 className={cn(
                   'flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer',
                   activeView === v
-                    ? 'bg-white dark:bg-[#141417] text-[#171717] dark:text-[#ededed] shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-none'
-                    : 'text-[#737373] dark:text-[#85858b] hover:text-[#171717] dark:hover:text-[#ededed]'
+                    ? 'bg-white dark:bg-[#11141c] text-[#111827] dark:text-[#eef0f5] shadow-[0_1px_2px_rgba(17,24,39,0.05)] dark:shadow-none'
+                    : 'text-[#6b7487] dark:text-[#7a8296] hover:text-[#111827] dark:hover:text-[#eef0f5]'
                 )}
               >
                 {renderViewIcon(v)}
@@ -227,7 +227,7 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
       {safeRows.length === 0 ? (
         <div
           style={{ height }}
-          className="w-full flex flex-col items-center justify-center p-6 text-xs text-[#737373] dark:text-[#85858b] border border-dashed border-[#171717]/[0.12] dark:border-[#ededed]/[0.12] rounded-lg"
+          className="w-full flex flex-col items-center justify-center p-6 text-xs text-[#6b7487] dark:text-[#7a8296] border border-dashed border-[#111827]/[0.12] dark:border-[#eef0f5]/[0.12] rounded-lg"
         >
           No records returned by query
         </div>
@@ -236,7 +236,7 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
           <div className="flex items-center justify-between gap-3">
             <div className="relative flex-1 max-w-xs">
               <Search
-                className="w-4 h-4 text-[#737373] dark:text-[#85858b] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-[#6b7487] dark:text-[#7a8296] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 strokeWidth={1.5}
               />
               <input
@@ -244,17 +244,17 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
                 value={tableFilter}
                 onChange={(e) => setTableFilter(e.target.value)}
                 placeholder="Filter rows"
-                className="w-full h-8 pl-8 pr-3 text-xs rounded-md bg-[#fafafa] dark:bg-[#0e0e11] border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] text-[#171717] dark:text-[#ededed] placeholder:text-[#737373] dark:placeholder:text-[#85858b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 dark:focus:ring-[#3b82f6]/40 transition-colors duration-150"
+                className="w-full h-8 pl-8 pr-3 text-xs rounded-md bg-[#f5f7fa] dark:bg-[#0b0d14] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] text-[#111827] dark:text-[#eef0f5] placeholder:text-[#6b7487] dark:placeholder:text-[#7a8296] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 dark:focus:ring-[#3b82f6]/40 transition-colors duration-150"
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-mono tabular-nums text-[#737373] dark:text-[#85858b]">
+              <span className="text-xs font-mono tabular-nums text-[#6b7487] dark:text-[#7a8296]">
                 {filteredTableRows.length} rows
               </span>
               <button
                 type="button"
                 onClick={() => downloadCsvFile('analytics-data.csv', safeColumns, safeRows)}
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium rounded-md border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] hover:bg-[#f4f4f5] dark:hover:bg-[#1c1c21] text-[#525252] dark:text-[#a1a1a6] transition-colors duration-150 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium rounded-md border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] hover:bg-[#eceff4] dark:hover:bg-[#1a1e28] text-[#4b5565] dark:text-[#a3a9b8] transition-colors duration-150 cursor-pointer"
               >
                 <Download className="w-4 h-4" strokeWidth={1.5} />
                 <span>CSV</span>
@@ -262,9 +262,9 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
             </div>
           </div>
 
-          <div className="border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] rounded-lg overflow-x-auto max-h-80">
+          <div className="border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] rounded-lg overflow-x-auto max-h-80">
             <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-[#fafafa] dark:bg-[#0e0e11] text-[#525252] dark:text-[#a1a1a6] border-b border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] sticky top-0 z-10">
+              <thead className="bg-[#f5f7fa] dark:bg-[#0b0d14] text-[#4b5565] dark:text-[#a3a9b8] border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] sticky top-0 z-10">
                 <tr>
                   {safeColumns.map((col) => (
                     <th key={col} className="px-3 py-2 font-medium font-mono whitespace-nowrap">
@@ -273,17 +273,17 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#171717]/[0.06] dark:divide-[#ededed]/[0.06]">
+              <tbody className="divide-y divide-[#111827]/[0.06] dark:divide-[#eef0f5]/[0.06]">
                 {filteredTableRows.map((row, idx) => (
                   <tr
                     key={idx}
-                    className="hover:bg-[#f4f4f5]/60 dark:hover:bg-[#1c1c21]/60 transition-colors duration-150"
+                    className="hover:bg-[#eceff4]/60 dark:hover:bg-[#1a1e28]/60 transition-colors duration-150"
                   >
                     {safeColumns.map((col) => (
                       <td
                         key={col}
                         className={cn(
-                          'px-3 py-2 whitespace-nowrap text-[#171717] dark:text-[#ededed]',
+                          'px-3 py-2 whitespace-nowrap text-[#111827] dark:text-[#eef0f5]',
                           typeof row[col] === 'number' && 'font-mono tabular-nums'
                         )}
                       >
@@ -299,19 +299,19 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
       ) : activeView === 'kpi' ? (
         <div
           style={{ minHeight: height }}
-          className="w-full flex flex-col items-center justify-center p-6 rounded-lg bg-[#fafafa] dark:bg-[#0e0e11] border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]"
+          className="w-full flex flex-col items-center justify-center p-6 rounded-lg bg-[#f5f7fa] dark:bg-[#0b0d14] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]"
         >
           {safeYKeys.length > 1 && chartData[0] ? (
             <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-4">
               {safeYKeys.map((yk) => (
                 <div
                   key={yk}
-                  className="p-5 rounded-lg bg-white dark:bg-[#141417] border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] text-center"
+                  className="p-5 rounded-lg bg-white dark:bg-[#11141c] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] text-center"
                 >
-                  <span className="text-xs font-mono text-[#737373] dark:text-[#85858b] block mb-2">
+                  <span className="text-xs font-mono text-[#6b7487] dark:text-[#7a8296] block mb-2">
                     {formatColumnHeader(yk)}
                   </span>
-                  <div className="text-2xl sm:text-3xl font-medium font-mono tabular-nums text-[#171717] dark:text-[#ededed]">
+                  <div className="text-2xl sm:text-3xl font-medium font-mono tabular-nums text-[#111827] dark:text-[#eef0f5]">
                     {formatCellValue(yk, chartData[0][yk])}
                   </div>
                 </div>
@@ -319,10 +319,10 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
             </div>
           ) : (
             <>
-              <span className="text-xs font-mono text-[#737373] dark:text-[#85858b] mb-2">
+              <span className="text-xs font-mono text-[#6b7487] dark:text-[#7a8296] mb-2">
                 {safeYKeys[0] ? formatColumnHeader(safeYKeys[0]) : config.title}
               </span>
-              <div className="text-3xl font-medium font-mono tabular-nums text-[#171717] dark:text-[#ededed]">
+              <div className="text-3xl font-medium font-mono tabular-nums text-[#111827] dark:text-[#eef0f5]">
                 {chartData[0] && safeYKeys[0]
                   ? formatCellValue(safeYKeys[0], chartData[0][safeYKeys[0]])
                   : chartData[0] && Object.values(chartData[0])[0] !== undefined
@@ -332,7 +332,7 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
             </>
           )}
           {config.subtitle && (
-            <p className="text-xs text-[#737373] dark:text-[#85858b] mt-3 text-center max-w-sm">
+            <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-3 text-center max-w-sm">
               {config.subtitle}
             </p>
           )}
@@ -340,7 +340,7 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
       ) : safeYKeys.length === 0 ? (
         <div
           style={{ height }}
-          className="w-full flex flex-col items-center justify-center p-6 text-xs text-[#737373] dark:text-[#85858b] border border-dashed border-[#171717]/[0.12] dark:border-[#ededed]/[0.12] rounded-lg"
+          className="w-full flex flex-col items-center justify-center p-6 text-xs text-[#6b7487] dark:text-[#7a8296] border border-dashed border-[#111827]/[0.12] dark:border-[#eef0f5]/[0.12] rounded-lg"
         >
           No numeric series available to plot. Switch to Table view to inspect rows
         </div>
@@ -364,21 +364,21 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
                   strokeDasharray="3 3"
                   vertical={false}
                   stroke="currentColor"
-                  className="text-[#171717]/[0.08] dark:text-[#ededed]/[0.08]"
+                  className="text-[#111827]/[0.08] dark:text-[#eef0f5]/[0.08]"
                 />
                 <XAxis
                   dataKey="__shortLabel"
                   tickLine={false}
                   axisLine={false}
                   tick={{ fontSize: 11, fill: 'currentColor' }}
-                  className="text-[#737373] dark:text-[#85858b] font-mono"
+                  className="text-[#6b7487] dark:text-[#7a8296] font-mono"
                 />
                 <YAxis
                   tickLine={false}
                   axisLine={false}
                   tickFormatter={formatAxisTick}
                   tick={{ fontSize: 11, fill: 'currentColor' }}
-                  className="text-[#737373] dark:text-[#85858b] font-mono"
+                  className="text-[#6b7487] dark:text-[#7a8296] font-mono"
                 />
                 <Tooltip content={<ChartTooltip formatter={formatTooltipVal} />} />
                 {safeYKeys.length > 1 && <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />}
@@ -403,21 +403,21 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
                   strokeDasharray="3 3"
                   vertical={false}
                   stroke="currentColor"
-                  className="text-[#171717]/[0.08] dark:text-[#ededed]/[0.08]"
+                  className="text-[#111827]/[0.08] dark:text-[#eef0f5]/[0.08]"
                 />
                 <XAxis
                   dataKey="__shortLabel"
                   tickLine={false}
                   axisLine={false}
                   tick={{ fontSize: 11, fill: 'currentColor' }}
-                  className="text-[#737373] dark:text-[#85858b] font-mono"
+                  className="text-[#6b7487] dark:text-[#7a8296] font-mono"
                 />
                 <YAxis
                   tickLine={false}
                   axisLine={false}
                   tickFormatter={formatAxisTick}
                   tick={{ fontSize: 11, fill: 'currentColor' }}
-                  className="text-[#737373] dark:text-[#85858b] font-mono"
+                  className="text-[#6b7487] dark:text-[#7a8296] font-mono"
                 />
                 <Tooltip content={<ChartTooltip formatter={formatTooltipVal} />} />
                 {safeYKeys.length > 1 && <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />}
@@ -467,21 +467,21 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
                   strokeDasharray="3 3"
                   vertical={false}
                   stroke="currentColor"
-                  className="text-[#171717]/[0.08] dark:text-[#ededed]/[0.08]"
+                  className="text-[#111827]/[0.08] dark:text-[#eef0f5]/[0.08]"
                 />
                 <XAxis
                   dataKey="__shortLabel"
                   tickLine={false}
                   axisLine={false}
                   tick={{ fontSize: 11, fill: 'currentColor' }}
-                  className="text-[#737373] dark:text-[#85858b] font-mono"
+                  className="text-[#6b7487] dark:text-[#7a8296] font-mono"
                 />
                 <YAxis
                   tickLine={false}
                   axisLine={false}
                   tickFormatter={formatAxisTick}
                   tick={{ fontSize: 11, fill: 'currentColor' }}
-                  className="text-[#737373] dark:text-[#85858b] font-mono"
+                  className="text-[#6b7487] dark:text-[#7a8296] font-mono"
                 />
                 <Tooltip content={<ChartTooltip formatter={formatTooltipVal} />} />
                 {safeYKeys.length > 1 && <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />}

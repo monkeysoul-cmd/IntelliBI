@@ -76,11 +76,11 @@ export function DataSourcesPage() {
   return (
     <div className="space-y-6 animate-enter">
       {/* Page Header */}
-      <div className="pb-4 border-b border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]">
-        <h1 className="text-2xl sm:text-3xl font-medium text-[#171717] dark:text-[#ededed]">
+      <div className="pb-4 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
+        <h1 className="text-2xl sm:text-3xl font-medium text-[#111827] dark:text-[#eef0f5]">
           Data sources
         </h1>
-        <p className="text-sm text-[#737373] dark:text-[#85858b] mt-1">
+        <p className="text-sm text-[#6b7487] dark:text-[#7a8296] mt-1">
           PostgreSQL schema metadata, foreign-key constraints, and read-only guardrails
         </p>
       </div>
@@ -97,8 +97,8 @@ export function DataSourcesPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 stagger-1">
         <Surface className="p-5 space-y-2">
-          <span className="text-xs text-[#737373] dark:text-[#85858b] block">Database engine</span>
-          <p className="text-sm font-medium text-[#171717] dark:text-[#ededed] font-mono">
+          <span className="text-xs text-[#6b7487] dark:text-[#7a8296] block">Database engine</span>
+          <p className="text-sm font-medium text-[#111827] dark:text-[#eef0f5] font-mono">
             {status ? `${status.version}` : 'Connecting...'}
           </p>
           <div className="flex items-center gap-2 text-xs font-mono text-[#16a34a] dark:text-[#4cc38a]">
@@ -108,31 +108,31 @@ export function DataSourcesPage() {
         </Surface>
 
         <Surface className="p-5 space-y-2">
-          <span className="text-xs text-[#737373] dark:text-[#85858b] block">Analytics tables</span>
-          <p className="text-2xl font-medium font-mono tabular-nums text-[#171717] dark:text-[#ededed]">
+          <span className="text-xs text-[#6b7487] dark:text-[#7a8296] block">Analytics tables</span>
+          <p className="text-2xl font-medium font-mono tabular-nums text-[#111827] dark:text-[#eef0f5]">
             {status ? status.tableCount : '—'}
           </p>
-          <p className="text-xs text-[#737373] dark:text-[#85858b] font-mono tabular-nums">
+          <p className="text-xs text-[#6b7487] dark:text-[#7a8296] font-mono tabular-nums">
             {status ? `${formatNumber(status.totalRecords)} records indexed` : '—'}
           </p>
         </Surface>
 
         <Surface className="p-5 space-y-2">
-          <span className="text-xs text-[#737373] dark:text-[#85858b] block">Guardrail policy</span>
-          <p className="text-sm font-medium text-[#171717] dark:text-[#ededed] font-mono">
+          <span className="text-xs text-[#6b7487] dark:text-[#7a8296] block">Guardrail policy</span>
+          <p className="text-sm font-medium text-[#111827] dark:text-[#eef0f5] font-mono">
             Read-only + AST
           </p>
-          <p className="text-xs text-[#737373] dark:text-[#85858b]">
+          <p className="text-xs text-[#6b7487] dark:text-[#7a8296]">
             DDL and DML statements blocked
           </p>
         </Surface>
 
         <Surface className="p-5 space-y-2">
-          <span className="text-xs text-[#737373] dark:text-[#85858b] block">Foreign-key graph</span>
-          <p className="text-2xl font-medium font-mono tabular-nums text-[#171717] dark:text-[#ededed]">
+          <span className="text-xs text-[#6b7487] dark:text-[#7a8296] block">Foreign-key graph</span>
+          <p className="text-2xl font-medium font-mono tabular-nums text-[#111827] dark:text-[#eef0f5]">
             {relationships.length}
           </p>
-          <p className="text-xs text-[#737373] dark:text-[#85858b]">
+          <p className="text-xs text-[#6b7487] dark:text-[#7a8296]">
             Verified multi-table joins
           </p>
         </Surface>
@@ -142,7 +142,7 @@ export function DataSourcesPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start stagger-2">
         {/* Table Selector Column */}
         <Surface className="lg:col-span-4 p-4 space-y-3">
-          <div className="px-2 text-xs text-[#737373] dark:text-[#85858b]">
+          <div className="px-2 text-xs text-[#6b7487] dark:text-[#7a8296]">
             Analytics tables
           </div>
           {loading ? (
@@ -161,17 +161,17 @@ export function DataSourcesPage() {
                   className={cn(
                     'w-full px-3 py-2 rounded-lg text-left transition-colors duration-150 cursor-pointer flex items-center justify-between gap-2',
                     selectedTable === t.name
-                      ? 'bg-[#f4f4f5] text-[#171717] font-medium dark:bg-[#232325] dark:text-[#ededed]'
-                      : 'text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325]/60'
+                      ? 'bg-[#eceff4] text-[#111827] font-medium dark:bg-[#1a1e28] dark:text-[#eef0f5]'
+                      : 'text-[#4b5565] dark:text-[#a3a9b8] hover:bg-[#eceff4]/60 dark:hover:bg-[#1a1e28]/60'
                   )}
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-mono font-medium truncate">{t.name}</p>
-                    <span className="text-xs text-[#737373] dark:text-[#85858b]">
+                    <span className="text-xs text-[#6b7487] dark:text-[#7a8296]">
                       {t.columns.length} columns
                     </span>
                   </div>
-                  <span className="text-xs font-mono tabular-nums text-[#737373] dark:text-[#85858b] shrink-0">
+                  <span className="text-xs font-mono tabular-nums text-[#6b7487] dark:text-[#7a8296] shrink-0">
                     {formatNumber(t.rowCount)} rows
                   </span>
                 </button>
@@ -180,20 +180,20 @@ export function DataSourcesPage() {
           )}
 
           {/* Relationships Graph */}
-          <div className="pt-4 border-t border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] px-2 space-y-2">
-            <span className="text-xs text-[#737373] dark:text-[#85858b] block">
+          <div className="pt-4 border-t border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] px-2 space-y-2">
+            <span className="text-xs text-[#6b7487] dark:text-[#7a8296] block">
               Entity relationships
             </span>
             <div className="space-y-2 text-xs font-mono">
               {relationships.map((rel) => (
                 <div
                   key={rel.constraintName}
-                  className="text-[#525252] dark:text-[#a1a1a6] flex items-center gap-1.5 flex-wrap"
+                  className="text-[#4b5565] dark:text-[#a3a9b8] flex items-center gap-1.5 flex-wrap"
                 >
-                  <span className="text-[#171717] dark:text-[#ededed]">
+                  <span className="text-[#111827] dark:text-[#eef0f5]">
                     {rel.fromTable}.{rel.fromColumn}
                   </span>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#737373] shrink-0" strokeWidth={1.5} />
+                  <ArrowRight className="w-3.5 h-3.5 text-[#6b7487] shrink-0" strokeWidth={1.5} />
                   <span className="text-[#2563eb] dark:text-[#3b82f6]">
                     {rel.toTable}.{rel.toColumn}
                   </span>
@@ -207,15 +207,15 @@ export function DataSourcesPage() {
         <div className="lg:col-span-8 space-y-4">
           {activeSchema && (
             <Surface className="p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="text-base font-medium font-mono text-[#171717] dark:text-[#ededed]">
+                    <h2 className="text-base font-medium font-mono text-[#111827] dark:text-[#eef0f5]">
                       public.{activeSchema.name}
                     </h2>
                     <Badge variant="neutral">{activeSchema.columns?.length ?? 0} columns</Badge>
                   </div>
-                  <p className="text-xs text-[#737373] dark:text-[#85858b] mt-1">
+                  <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-1">
                     {activeSchema.description}
                   </p>
                 </div>
@@ -238,26 +238,26 @@ export function DataSourcesPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] text-xs font-mono text-[#737373] dark:text-[#85858b]">
+                    <tr className="border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] text-xs font-mono text-[#6b7487] dark:text-[#7a8296]">
                       <th className="py-2 pr-4 font-normal">Column</th>
                       <th className="py-2 px-3 font-normal">Type</th>
                       <th className="py-2 px-3 font-normal">Nullable</th>
                       <th className="py-2 pl-3 font-normal">Constraint</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#171717]/[0.06] dark:divide-[#ededed]/[0.06] text-xs">
+                  <tbody className="divide-y divide-[#111827]/[0.06] dark:divide-[#eef0f5]/[0.06] text-xs">
                     {(activeSchema.columns ?? []).map((col) => (
                       <tr
                         key={col.name}
-                        className="hover:bg-[#fafafa] dark:hover:bg-[#232325]/40 transition-colors duration-150"
+                        className="hover:bg-[#f5f7fa] dark:hover:bg-[#1a1e28]/40 transition-colors duration-150"
                       >
-                        <td className="py-2.5 pr-4 font-mono font-medium text-[#171717] dark:text-[#ededed]">
+                        <td className="py-2.5 pr-4 font-mono font-medium text-[#111827] dark:text-[#eef0f5]">
                           {col.name}
                         </td>
-                        <td className="py-2.5 px-3 font-mono text-[#525252] dark:text-[#a1a1a6]">
+                        <td className="py-2.5 px-3 font-mono text-[#4b5565] dark:text-[#a3a9b8]">
                           {col.dataType}
                         </td>
-                        <td className="py-2.5 px-3 text-[#737373] dark:text-[#85858b] font-mono">
+                        <td className="py-2.5 px-3 text-[#6b7487] dark:text-[#7a8296] font-mono">
                           {col.isNullable ? 'NULL' : 'NOT NULL'}
                         </td>
                         <td className="py-2.5 pl-3 font-mono">
@@ -272,7 +272,7 @@ export function DataSourcesPage() {
                             </span>
                           )}
                           {!col.isPrimaryKey && !col.foreignKey && (
-                            <span className="text-[#737373] dark:text-[#85858b]">—</span>
+                            <span className="text-[#6b7487] dark:text-[#7a8296]">—</span>
                           )}
                         </td>
                       </tr>
@@ -287,15 +287,15 @@ export function DataSourcesPage() {
           <Surface className="p-6 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
+                <h3 className="text-sm font-medium text-[#111827] dark:text-[#eef0f5]">
                   Sample records
                 </h3>
-                <p className="text-xs text-[#737373] dark:text-[#85858b] mt-0.5">
+                <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5">
                   First 12 rows (read-only)
                 </p>
               </div>
               {preview && (
-                <span className="text-xs font-mono tabular-nums text-[#737373] dark:text-[#85858b]">
+                <span className="text-xs font-mono tabular-nums text-[#6b7487] dark:text-[#7a8296]">
                   {preview.executionTimeMs}ms
                 </span>
               )}
@@ -304,9 +304,9 @@ export function DataSourcesPage() {
             {loadingPreview ? (
               <Skeleton className="h-40 w-full" />
             ) : preview && preview.rows && preview.rows.length > 0 ? (
-              <div className="overflow-x-auto rounded-lg border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]">
+              <div className="overflow-x-auto rounded-lg border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
                 <table className="w-full text-left border-collapse text-xs">
-                  <thead className="bg-[#fafafa] dark:bg-[#141415] text-[#525252] dark:text-[#a1a1a6] border-b border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]">
+                  <thead className="bg-[#f5f7fa] dark:bg-[#0b0d14] text-[#4b5565] dark:text-[#a3a9b8] border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
                     <tr>
                       {(preview.columns ?? []).map((c) => (
                         <th key={c} className="py-2 px-3 whitespace-nowrap font-mono font-normal">
@@ -315,17 +315,17 @@ export function DataSourcesPage() {
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#171717]/[0.06] dark:divide-[#ededed]/[0.06]">
+                  <tbody className="divide-y divide-[#111827]/[0.06] dark:divide-[#eef0f5]/[0.06]">
                     {(preview.rows ?? []).map((row, idx) => (
                       <tr
                         key={idx}
-                        className="hover:bg-[#fafafa] dark:hover:bg-[#232325]/40 transition-colors duration-150"
+                        className="hover:bg-[#f5f7fa] dark:hover:bg-[#1a1e28]/40 transition-colors duration-150"
                       >
                         {(preview.columns ?? []).map((c) => (
                           <td
                             key={c}
                             className={cn(
-                              'py-2 px-3 whitespace-nowrap text-[#171717] dark:text-[#ededed]',
+                              'py-2 px-3 whitespace-nowrap text-[#111827] dark:text-[#eef0f5]',
                               typeof row[c] === 'number' && 'font-mono tabular-nums text-right'
                             )}
                           >
@@ -338,7 +338,7 @@ export function DataSourcesPage() {
                 </table>
               </div>
             ) : (
-              <p className="text-xs text-[#737373] dark:text-[#85858b]">No preview records returned</p>
+              <p className="text-xs text-[#6b7487] dark:text-[#7a8296]">No preview records returned</p>
             )}
           </Surface>
         </div>
