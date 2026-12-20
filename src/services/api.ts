@@ -87,8 +87,13 @@ export const authApi = {
     const { data } = await apiClient.get<{ demoEnabled: boolean }>('/auth/mode');
     return data;
   },
-  async logout(): Promise<{ ok: boolean }> {
-    const { data } = await apiClient.post<{ ok: boolean }>('/auth/logout');
+  async logout(tokenOverride?: string | null): Promise<{ ok: boolean }> {
+    const token = tokenOverride ?? authTokenMemory;
+    const { data } = await apiClient.post<{ ok: boolean }>(
+      '/auth/logout',
+      undefined,
+      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
+    );
     return data;
   },
   async me(): Promise<{ user: UserProfile; settings: WorkspaceSettings }> {
@@ -222,52 +227,57 @@ export const analyticsApi = {
     let receivedTerminal = false;
 
     const processChunk = (chunk: string) => {
-      const line = chunk
+      const dataLines = chunk
         .split(/\r?\n/)
-        .find((l) => l.trimStart().startsWith('data: '));
-      if (!line) return;
-      try {
-        const raw = line.slice(line.indexOf('data: ') + 6).trim();
-        const event = JSON.parse(raw);
-        if (event.type === 'node_start' || event.type === 'node_complete') {
-          handlers.onNodeEvent?.({
-            node: event.node,
-            label: event.label,
-            status: event.status,
-            durationMs: event.durationMs ?? 0,
-            detail: event.detail,
-          });
-        } else if (event.type === 'result') {
-          receivedTerminal = true;
-          handlers.onResult(event.payload as AnalyticsQueryResponse);
-        } else if (event.type === 'error') {
-          receivedTerminal = true;
-          handlers.onError(event.error || 'Workflow execution failed.');
+        .filter((l) => l.trimStart().startsWith('data: '));
+      for (const line of dataLines) {
+        try {
+          const raw = line.slice(line.indexOf('data: ') + 6).trim();
+          const event = JSON.parse(raw);
+          if (event.type === 'node_start' || event.type === 'node_complete') {
+            handlers.onNodeEvent?.({
+              node: event.node,
+              label: event.label,
+              status: event.status,
+              durationMs: event.durationMs ?? 0,
+              detail: event.detail,
+            });
+          } else if (event.type === 'result') {
+            receivedTerminal = true;
+            handlers.onResult(event.payload as AnalyticsQueryResponse);
+          } else if (event.type === 'error') {
+            receivedTerminal = true;
+            handlers.onError(event.error || 'Workflow execution failed.');
+          }
+        } catch {
+          // Ignore malformed chunk
         }
-      } catch {
-        // Ignore malformed chunk
       }
     };
 
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) {
-        buffer += decoder.decode();
-        if (buffer.trim()) {
-          for (const chunk of buffer.split(/\r?\n\r?\n/)) {
-            if (chunk.trim()) processChunk(chunk);
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          buffer += decoder.decode();
+          if (buffer.trim()) {
+            for (const chunk of buffer.split(/\r?\n\r?\n/)) {
+              if (chunk.trim()) processChunk(chunk);
+            }
           }
+          break;
         }
-        break;
-      }
-      buffer += decoder.decode(value, { stream: true });
+        buffer += decoder.decode(value, { stream: true });
 
-      const chunks = buffer.split(/\r?\n\r?\n/);
-      buffer = chunks.pop() ?? '';
+        const chunks = buffer.split(/\r?\n\r?\n/);
+        buffer = chunks.pop() ?? '';
 
-      for (const chunk of chunks) {
-        processChunk(chunk);
+        for (const chunk of chunks) {
+          processChunk(chunk);
+        }
       }
+    } finally {
+      reader.releaseLock();
     }
 
     if (!receivedTerminal && !signal?.aborted) {
@@ -328,6 +338,6 @@ export const reportsApi = {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 };

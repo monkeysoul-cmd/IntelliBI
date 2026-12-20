@@ -138,7 +138,14 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
       const normalized: Record<string, unknown> = { ...row };
       for (const yk of safeYKeys) {
         const val = row[yk];
-        normalized[yk] = typeof val === 'number' ? val : Number(val ?? 0);
+        if (val === null || val === undefined || val === '') {
+          normalized[yk] = null;
+        } else if (typeof val === 'number') {
+          normalized[yk] = Number.isFinite(val) ? val : null;
+        } else {
+          const parsed = Number(val);
+          normalized[yk] = Number.isFinite(parsed) ? parsed : null;
+        }
       }
       const rawLabel = String(row[config.xKey] ?? '');
       normalized.__shortLabel = rawLabel.length > 20 ? `${rawLabel.slice(0, 18)}…` : rawLabel;
