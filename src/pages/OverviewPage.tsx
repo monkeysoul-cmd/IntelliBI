@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Area,
   AreaChart,
   CartesianGrid,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -35,10 +36,48 @@ const QUICK_SUGGESTIONS = [
   'Identify customers whose purchases have declined.',
 ];
 
+type OverviewMetric = 'revenue' | 'orders' | 'avg_order_value';
+
+interface OverviewTooltipProps {
+  active?: boolean;
+  label?: string | number;
+  payload?: Array<{ payload?: RevenueSeriesPoint }>;
+}
+
+function OverviewTooltip({ active, label, payload }: OverviewTooltipProps) {
+  const row = payload?.[0]?.payload;
+  if (!active || !row) return null;
+
+  return (
+    <div className="rounded-lg border border-[#111827]/[0.1] dark:border-[#eef0f5]/[0.12] bg-white/95 dark:bg-[#11141c]/95 backdrop-blur-sm px-3 py-2.5 text-xs text-[#111827] dark:text-[#eef0f5] shadow-[0_8px_24px_rgba(17,24,39,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)] min-w-[180px]">
+      <div className="font-mono text-[11px] text-[#6b7487] dark:text-[#a3a9b8] mb-2 pb-1.5 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
+        {String(label ?? row.month)}
+      </div>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#4b5565] dark:text-[#a3a9b8]">Revenue</span>
+          <span className="font-mono tabular-nums font-medium">{formatCurrency(row.revenue)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#4b5565] dark:text-[#a3a9b8]">Orders</span>
+          <span className="font-mono tabular-nums">{formatNumber(row.orders)}</span>
+        </div>
+        {typeof row.avg_order_value === 'number' && (
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-[#4b5565] dark:text-[#a3a9b8]">Avg order</span>
+            <span className="font-mono tabular-nums">{formatCurrency(row.avg_order_value)}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function OverviewPage() {
   const navigate = useNavigate();
 
   const [yearFilter, setYearFilter] = useState<'all' | '2026' | '2025'>('all');
+  const [chartMetric, setChartMetric] = useState<OverviewMetric>('revenue');
   const [kpis, setKpis] = useState<DashboardKpis | null>(null);
   const [recentQueries, setRecentQueries] = useState<RecentQuerySummary[]>([]);
   const [revenueSeries, setRevenueSeries] = useState<RevenueSeriesPoint[]>([]);
@@ -110,22 +149,54 @@ export function OverviewPage() {
   const totalRegionalRev =
     regions.reduce((sum, r) => sum + (Number(r.revenue) || 0), 0) || 1;
 
+  const trajectoryStats = useMemo(() => {
+    if (revenueSeries.length === 0) {
+      return { average: 0, peakLabel: '', peakValue: 0 };
+    }
+    let sum = 0;
+    let peak = revenueSeries[0];
+    let peakVal = Number(peak[chartMetric] ?? 0);
+    for (const point of revenueSeries) {
+      const v = Number(point[chartMetric] ?? 0);
+      sum += v;
+      if (v > peakVal) {
+        peakVal = v;
+        peak = point;
+      }
+    }
+    return {
+      average: sum / revenueSeries.length,
+      peakLabel: peak.month,
+      peakValue: peakVal,
+    };
+  }, [revenueSeries, chartMetric]);
+
+  const formatChartVal = (val: number, compact = false) => {
+    if (chartMetric === 'orders') return formatNumber(val, compact);
+    return formatCurrency(val, compact);
+  };
+
+  const maxProductRev = topProducts[0]?.revenue || 1;
+
   return (
     <div className="space-y-6 animate-enter">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-medium text-[#171717] dark:text-[#ededed]">
+          <h1 className="text-2xl sm:text-3xl font-medium text-[#111827] dark:text-[#eef0f5]">
             Executive overview
           </h1>
-          <p className="text-sm text-[#737373] dark:text-[#85858b] mt-1">
-            Business performance calculated directly from PostgreSQL
+          <p className="text-sm text-[#4b5565] dark:text-[#a3a9b8] mt-1">
+            PostgreSQL telemetry ·{' '}
+            <span className="font-mono text-xs text-[#6b7487] dark:text-[#7a8296]">
+              Dec 2024 – Nov 2026
+            </span>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div
-            className="inline-flex items-center p-1 rounded-lg bg-[#f4f4f5] dark:bg-[#232325] border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08]"
+            className="inline-flex items-center p-1 rounded-lg bg-[#eceff4] dark:bg-[#1a1e28] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]"
             role="tablist"
             aria-label="Overview timeframe filter"
           >
@@ -138,8 +209,8 @@ export function OverviewPage() {
                 onClick={() => setYearFilter(yr)}
                 className={`h-7 px-3 text-xs font-medium rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                   yearFilter === yr
-                    ? 'bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-none'
-                    : 'text-[#737373] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
+                    ? 'bg-white dark:bg-[#11141c] text-[#111827] dark:text-[#eef0f5] shadow-[0_1px_2px_rgba(17,24,39,0.05)] dark:shadow-none'
+                    : 'text-[#6b7487] hover:text-[#111827] dark:text-[#7a8296] dark:hover:text-[#eef0f5]'
                 }`}
               >
                 {yr === 'all' ? 'All time' : yr}
@@ -176,18 +247,27 @@ export function OverviewPage() {
                 <Skeleton className="h-3 w-28" />
               </Surface>
             ))
-          : kpiCards.map((card) => (
-              <Surface key={card.label} className="p-5 flex flex-col justify-between gap-4">
+          : kpiCards.map((card, idx) => (
+              <Surface
+                key={card.label}
+                hover
+                className="p-5 flex flex-col justify-between gap-4"
+              >
                 <div className="space-y-2">
-                  <span className="text-xs text-[#737373] dark:text-[#85858b] block">
-                    {card.label}
-                  </span>
-                  <div className="text-2xl sm:text-[28px] leading-none font-medium font-mono tabular-nums text-[#171717] dark:text-[#ededed]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-[#6b7487] dark:text-[#7a8296]">
+                      {card.label}
+                    </span>
+                    {idx === 0 && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#2563eb] dark:bg-[#3b82f6]" />
+                    )}
+                  </div>
+                  <div className="text-2xl sm:text-[28px] leading-none font-medium font-mono tabular-nums text-[#111827] dark:text-[#eef0f5]">
                     {card.value}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex items-center gap-2 text-xs pt-2 border-t border-[#111827]/[0.06] dark:border-[#eef0f5]/[0.06]">
                   {card.delta !== null ? (
                     <>
                       <span
@@ -204,10 +284,10 @@ export function OverviewPage() {
                         )}
                         {formatPercent(card.delta)}
                       </span>
-                      <span className="text-[#737373] dark:text-[#85858b]">{card.meta}</span>
+                      <span className="text-[#6b7487] dark:text-[#7a8296]">{card.meta}</span>
                     </>
                   ) : (
-                    <span className="text-[#737373] dark:text-[#85858b] font-mono tabular-nums">
+                    <span className="text-[#6b7487] dark:text-[#7a8296] font-mono tabular-nums">
                       {card.meta}
                     </span>
                   )}
@@ -216,42 +296,85 @@ export function OverviewPage() {
             ))}
       </section>
 
-      {/* Primary Visual Band: Dominant Revenue Chart + Narrower Regional Ranked List */}
+      {/* Primary Visual Band: Dominant Trajectory Chart + Narrower Regional Territory Ledger */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch stagger-2">
         <Surface className="xl:col-span-8 p-6 flex flex-col justify-between">
-          <div className="flex items-start justify-between gap-4 mb-5">
+          <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
             <div>
-              <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
-                Revenue trajectory
-              </h2>
-              <p className="text-xs text-[#737373] dark:text-[#85858b] mt-0.5">
-                Monthly realized revenue excluding cancelled orders
+              <div className="flex items-center gap-3">
+                <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+                  {chartMetric === 'revenue'
+                    ? 'Revenue trajectory'
+                    : chartMetric === 'orders'
+                      ? 'Order volume trajectory'
+                      : 'Average order value'}
+                </h2>
+                {revenueSeries.length > 0 && (
+                  <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono tabular-nums bg-[#eceff4] dark:bg-[#1a1e28] text-[#4b5565] dark:text-[#a3a9b8]">
+                    Peak {trajectoryStats.peakLabel}: {formatChartVal(trajectoryStats.peakValue)}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5">
+                Monthly non-cancelled performance · dashed line indicates period mean
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                navigate(
-                  `/analyst?q=${encodeURIComponent('Show monthly revenue trends for the previous year.')}`
-                )
-              }
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#2563eb] dark:text-[#3b82f6] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span>Inspect in Analyst</span>
-              <ArrowUpRight className="w-4 h-4" strokeWidth={1.5} />
-            </button>
+
+            <div className="flex items-center gap-3">
+              <div
+                className="inline-flex items-center p-0.5 rounded-lg bg-[#eceff4] dark:bg-[#1a1e28] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]"
+                role="tablist"
+                aria-label="Trajectory metric selector"
+              >
+                {(
+                  [
+                    { id: 'revenue', label: 'Revenue' },
+                    { id: 'orders', label: 'Orders' },
+                    { id: 'avg_order_value', label: 'Avg order' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={chartMetric === m.id}
+                    onClick={() => setChartMetric(m.id)}
+                    className={`h-6 px-2.5 text-[11px] font-medium rounded-md transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                      chartMetric === m.id
+                        ? 'bg-white dark:bg-[#11141c] text-[#111827] dark:text-[#eef0f5] shadow-[0_1px_2px_rgba(17,24,39,0.05)] dark:shadow-none'
+                        : 'text-[#6b7487] hover:text-[#111827] dark:text-[#7a8296] dark:hover:text-[#eef0f5]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/analyst?q=${encodeURIComponent('Show monthly revenue trends for the previous year.')}`
+                  )
+                }
+                className="hidden md:inline-flex items-center gap-1 text-xs font-medium text-[#2563eb] dark:text-[#3b82f6] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>Inspect</span>
+                <ArrowUpRight className="w-4 h-4" strokeWidth={1.5} />
+              </button>
+            </div>
           </div>
 
           {loading ? (
             <Skeleton className="h-80 w-full" />
           ) : revenueSeries.length === 0 ? (
-            <div className="h-80 w-full flex items-center justify-center text-xs text-[#737373] dark:text-[#85858b]">
+            <div className="h-80 w-full flex items-center justify-center text-xs text-[#6b7487] dark:text-[#7a8296]">
               No revenue records for selected period
             </div>
           ) : (
             <div className="h-80 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={revenueSeries} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                <AreaChart data={revenueSeries} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
                   <defs>
                     <linearGradient id="overviewRevGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#2563eb" stopOpacity={0.18} />
@@ -261,46 +384,41 @@ export function OverviewPage() {
                   <CartesianGrid
                     strokeDasharray="3 3"
                     stroke="currentColor"
-                    className="text-[#171717]/[0.08] dark:text-[#ededed]/[0.08]"
+                    className="text-[#111827]/[0.08] dark:text-[#eef0f5]/[0.08]"
                     vertical={false}
                   />
                   <XAxis
                     dataKey="month"
                     tick={{ fontSize: 11, fill: 'currentColor' }}
-                    className="text-[#737373] dark:text-[#85858b] font-mono"
+                    className="text-[#6b7487] dark:text-[#7a8296] font-mono"
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    tickFormatter={(v) => formatCurrency(Number(v), true)}
+                    tickFormatter={(v) => formatChartVal(Number(v), true)}
                     tick={{ fontSize: 11, fill: 'currentColor' }}
-                    className="text-[#737373] dark:text-[#85858b] font-mono"
+                    className="text-[#6b7487] dark:text-[#7a8296] font-mono"
                     axisLine={false}
                     tickLine={false}
-                    width={56}
+                    width={58}
                   />
-                  <Tooltip
-                    formatter={(val) => [formatCurrency(Number(val)), 'Revenue']}
-                    contentStyle={{
-                      backgroundColor: '#19191b',
-                      border: '1px solid rgba(237, 237, 237, 0.12)',
-                      borderRadius: '8px',
-                      color: '#ededed',
-                      fontSize: '12px',
-                      boxShadow: '0 8px 24px rgba(0, 0, 0, 0.18)',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                    itemStyle={{ color: '#ededed' }}
-                    labelStyle={{ color: '#a1a1a6', marginBottom: '2px' }}
-                  />
+                  <Tooltip content={<OverviewTooltip />} />
+                  {trajectoryStats.average > 0 && (
+                    <ReferenceLine
+                      y={trajectoryStats.average}
+                      stroke="currentColor"
+                      strokeDasharray="4 4"
+                      className="text-[#6b7487]/45 dark:text-[#7a8296]/45"
+                    />
+                  )}
                   <Area
                     type="monotone"
-                    dataKey="revenue"
+                    dataKey={chartMetric}
                     stroke="#2563eb"
                     strokeWidth={2}
                     fill="url(#overviewRevGrad)"
                     activeDot={{ r: 4, fill: '#2563eb', stroke: '#ffffff', strokeWidth: 2 }}
-                    animationDuration={550}
+                    animationDuration={450}
                     animationEasing="ease-out"
                   />
                 </AreaChart>
@@ -309,62 +427,76 @@ export function OverviewPage() {
           )}
         </Surface>
 
-        <Surface className="xl:col-span-4 p-6">
-          <div className="mb-5">
-            <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
-              Regional revenue
-            </h2>
-            <p className="text-xs text-[#737373] dark:text-[#85858b] mt-0.5">
-              Share and average order value by territory
-            </p>
-          </div>
+        <Surface className="xl:col-span-4 p-6 flex flex-col justify-between">
+          <div>
+            <div className="flex items-start justify-between gap-2 mb-5">
+              <div>
+                <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+                  Regional revenue
+                </h2>
+                <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5">
+                  Share and average order value by territory
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/dashboards')}
+                className="text-xs font-medium text-[#4b5565] dark:text-[#a3a9b8] hover:text-[#111827] dark:hover:text-[#eef0f5] whitespace-nowrap cursor-pointer transition-colors duration-150"
+              >
+                Explore
+              </button>
+            </div>
 
-          {loading ? (
-            <div className="space-y-4">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full" />
-              ))}
-            </div>
-          ) : regions.length === 0 ? (
-            <div className="py-12 text-center text-xs text-[#737373] dark:text-[#85858b]">
-              No regional records available
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {regions.map((r, idx) => {
-                const rev = Number(r.revenue) || 0;
-                const share = totalRegionalRev > 0 ? (rev / totalRegionalRev) * 100 : 0;
-                return (
-                  <div key={r.region} className="space-y-1.5">
-                    <div className="flex items-baseline justify-between gap-2 text-xs">
-                      <span className="font-medium text-[#171717] dark:text-[#ededed]">
-                        {r.region}
-                      </span>
-                      <span className="font-mono tabular-nums font-medium text-[#171717] dark:text-[#ededed]">
-                        {formatCurrency(rev)}
-                      </span>
+            {loading ? (
+              <div className="space-y-4">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Skeleton key={i} className="h-10 w-full" />
+                ))}
+              </div>
+            ) : regions.length === 0 ? (
+              <div className="py-12 text-center text-xs text-[#6b7487] dark:text-[#7a8296]">
+                No regional records available
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {regions.map((r, idx) => {
+                  const rev = Number(r.revenue) || 0;
+                  const share = totalRegionalRev > 0 ? (rev / totalRegionalRev) * 100 : 0;
+                  return (
+                    <div key={r.region} className="space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="font-medium text-[#111827] dark:text-[#eef0f5] flex items-center gap-2">
+                          <span className="text-[11px] font-mono tabular-nums text-[#6b7487] dark:text-[#7a8296] w-3">
+                            {idx + 1}
+                          </span>
+                          <span>{r.region}</span>
+                        </span>
+                        <span className="font-mono tabular-nums font-medium text-[#111827] dark:text-[#eef0f5]">
+                          {formatCurrency(rev)}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-[#eceff4] dark:bg-[#1a1e28] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            idx === 0
+                              ? 'bg-[#2563eb] dark:bg-[#3b82f6]'
+                              : 'bg-[#94a3b8] dark:bg-[#475569]'
+                          }`}
+                          style={{ width: `${Math.max(4, Math.min(100, share))}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-[#6b7487] dark:text-[#7a8296] font-mono tabular-nums">
+                        <span>
+                          {r.customers} accounts · {r.orders} orders · AOV {formatCurrency(r.avg_order_value)}
+                        </span>
+                        <span>{share.toFixed(1)}%</span>
+                      </div>
                     </div>
-                    <div className="w-full h-1.5 rounded-full bg-[#f4f4f5] dark:bg-[#232325] overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                          idx === 0
-                            ? 'bg-[#2563eb] dark:bg-[#3b82f6]'
-                            : 'bg-[#a1a1a6] dark:bg-[#525252]'
-                        }`}
-                        style={{ width: `${Math.max(4, Math.min(100, share))}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-xs text-[#737373] dark:text-[#85858b] font-mono tabular-nums">
-                      <span>
-                        {r.customers} accounts · {r.orders} orders
-                      </span>
-                      <span>{share.toFixed(1)}%</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </Surface>
       </section>
 
@@ -373,17 +505,17 @@ export function OverviewPage() {
         <Surface className="xl:col-span-7 p-6">
           <div className="flex items-center justify-between gap-3 mb-4">
             <div>
-              <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
+              <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
                 Top products by revenue
               </h2>
-              <p className="text-xs text-[#737373] dark:text-[#85858b] mt-0.5">
+              <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5">
                 Line-item realized sales and gross margin
               </p>
             </div>
             <button
               type="button"
               onClick={() => navigate('/dashboards')}
-              className="text-xs font-medium text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed] whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150"
+              className="text-xs font-medium text-[#4b5565] dark:text-[#a3a9b8] hover:text-[#111827] dark:hover:text-[#eef0f5] whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150"
             >
               View catalog
             </button>
@@ -399,45 +531,56 @@ export function OverviewPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] text-xs font-mono text-[#737373] dark:text-[#85858b]">
+                  <tr className="border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] text-xs font-mono text-[#6b7487] dark:text-[#7a8296]">
                     <th className="pb-2 font-normal">Product</th>
                     <th className="pb-2 px-3 text-right font-normal">Units</th>
                     <th className="pb-2 px-3 text-right font-normal">Margin</th>
                     <th className="pb-2 pl-3 text-right font-normal">Revenue</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#171717]/[0.06] dark:divide-[#ededed]/[0.06] text-xs">
-                  {topProducts.map((p, idx) => (
-                    <tr
-                      key={p.product_id}
-                      className="hover:bg-[#fafafa] dark:hover:bg-[#232325]/40 transition-colors duration-150"
-                    >
-                      <td className="py-3 pr-4">
-                        <div className="flex items-center gap-3">
-                          <span className="w-5 text-xs font-mono tabular-nums text-[#737373] dark:text-[#85858b] shrink-0">
-                            {idx + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="font-medium text-[#171717] dark:text-[#ededed] truncate">
-                              {p.product_name}
-                            </p>
-                            <span className="text-xs text-[#737373] dark:text-[#85858b]">
-                              {p.category}
+                <tbody className="divide-y divide-[#111827]/[0.06] dark:divide-[#eef0f5]/[0.06] text-xs">
+                  {topProducts.map((p, idx) => {
+                    const widthPct = Math.max(8, Math.min(100, (p.revenue / maxProductRev) * 100));
+                    return (
+                      <tr
+                        key={p.product_id}
+                        className="hover:bg-[#eceff4]/60 dark:hover:bg-[#1a1e28]/60 transition-colors duration-150"
+                      >
+                        <td className="py-3 pr-4">
+                          <div className="flex items-center gap-3">
+                            <span className="w-5 text-xs font-mono tabular-nums text-[#6b7487] dark:text-[#7a8296] shrink-0">
+                              {idx + 1}
                             </span>
+                            <div className="min-w-0">
+                              <p className="font-medium text-[#111827] dark:text-[#eef0f5] truncate">
+                                {p.product_name}
+                              </p>
+                              <div className="flex items-center gap-2 mt-1">
+                                <span className="text-[11px] text-[#6b7487] dark:text-[#7a8296]">
+                                  {p.category}
+                                </span>
+                                <span className="hidden sm:inline-block w-16 h-1 rounded-full bg-[#eceff4] dark:bg-[#1a1e28] overflow-hidden">
+                                  <span
+                                    className="block h-full rounded-full bg-[#2563eb]/70 dark:bg-[#3b82f6]/70"
+                                    style={{ width: `${widthPct}%` }}
+                                  />
+                                </span>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#525252] dark:text-[#a1a1a6]">
-                        {formatNumber(p.units_sold)}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#16a34a] dark:text-[#4cc38a]">
-                        {Number.isFinite(p.margin_pct) ? p.margin_pct.toFixed(1) : '0.0'}%
-                      </td>
-                      <td className="py-3 pl-3 text-right font-mono tabular-nums font-medium text-[#171717] dark:text-[#ededed]">
-                        {formatCurrency(p.revenue)}
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-[#4b5565] dark:text-[#a3a9b8]">
+                          {formatNumber(p.units_sold)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-[#16a34a] dark:text-[#4cc38a]">
+                          {Number.isFinite(p.margin_pct) ? p.margin_pct.toFixed(1) : '0.0'}%
+                        </td>
+                        <td className="py-3 pl-3 text-right font-mono tabular-nums font-medium text-[#111827] dark:text-[#eef0f5]">
+                          {formatCurrency(p.revenue)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -447,40 +590,40 @@ export function OverviewPage() {
         <Surface className="xl:col-span-5 p-6">
           <div className="flex items-center justify-between gap-3 mb-4">
             <div>
-              <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
+              <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
                 Recent queries
               </h2>
-              <p className="text-xs text-[#737373] dark:text-[#85858b] mt-0.5">
+              <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5">
                 Audit trail and latency
               </p>
             </div>
             <button
               type="button"
               onClick={() => navigate('/history')}
-              className="text-xs font-medium text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed] whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150"
+              className="text-xs font-medium text-[#4b5565] dark:text-[#a3a9b8] hover:text-[#111827] dark:hover:text-[#eef0f5] whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150"
             >
               View all
             </button>
           </div>
 
           {recentQueries.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#737373] dark:text-[#85858b]">
+            <div className="py-10 text-center text-xs text-[#6b7487] dark:text-[#7a8296]">
               No queries logged yet
             </div>
           ) : (
-            <div className="divide-y divide-[#171717]/[0.06] dark:divide-[#ededed]/[0.06]">
+            <div className="divide-y divide-[#111827]/[0.06] dark:divide-[#eef0f5]/[0.06]">
               {recentQueries.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => navigate(`/analyst?historyId=${item.id}`)}
-                  className="w-full py-3 text-left flex items-start justify-between gap-3 hover:bg-[#fafafa] dark:hover:bg-[#232325]/40 -mx-2 px-2 rounded-lg transition-colors duration-150 cursor-pointer group"
+                  className="w-full py-3 text-left flex items-start justify-between gap-3 hover:bg-[#eceff4]/60 dark:hover:bg-[#1a1e28]/60 -mx-2 px-2 rounded-lg transition-colors duration-150 cursor-pointer group"
                 >
                   <div className="min-w-0 space-y-1">
-                    <p className="text-xs font-medium text-[#171717] dark:text-[#ededed] group-hover:text-[#2563eb] dark:group-hover:text-[#3b82f6] transition-colors duration-150 truncate">
+                    <p className="text-xs font-medium text-[#111827] dark:text-[#eef0f5] group-hover:text-[#2563eb] dark:group-hover:text-[#3b82f6] transition-colors duration-150 truncate">
                       {item.question}
                     </p>
-                    <div className="text-xs text-[#737373] dark:text-[#85858b] flex flex-wrap items-center gap-2 font-mono">
+                    <div className="text-xs text-[#6b7487] dark:text-[#7a8296] flex flex-wrap items-center gap-2 font-mono">
                       <Badge
                         variant={
                           item.executionStatus === 'succeeded'
@@ -501,7 +644,7 @@ export function OverviewPage() {
                     </div>
                   </div>
                   <ArrowRight
-                    className="w-4 h-4 text-[#737373] dark:text-[#85858b] group-hover:text-[#171717] dark:group-hover:text-[#ededed] shrink-0 mt-0.5 transition-colors duration-150"
+                    className="w-4 h-4 text-[#6b7487] dark:text-[#7a8296] group-hover:text-[#111827] dark:group-hover:text-[#eef0f5] shrink-0 mt-0.5 transition-colors duration-150"
                     strokeWidth={1.5}
                   />
                 </button>
@@ -514,10 +657,10 @@ export function OverviewPage() {
       {/* Quick Prompts */}
       <Surface className="p-6 stagger-4">
         <div className="mb-4">
-          <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
+          <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
             Suggested queries
           </h2>
-          <p className="text-xs text-[#737373] dark:text-[#85858b] mt-0.5">
+          <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5">
             Run a preset inquiry directly in the AI Analyst
           </p>
         </div>
@@ -528,11 +671,11 @@ export function OverviewPage() {
               key={q}
               type="button"
               onClick={() => navigate(`/analyst?q=${encodeURIComponent(q)}`)}
-              className="p-3 text-left flex items-center justify-between gap-2 text-xs rounded-lg border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] bg-[#fafafa] dark:bg-[#141415] hover:border-[#171717]/[0.18] dark:hover:border-[#ededed]/[0.18] text-[#171717] dark:text-[#ededed] transition-colors duration-150 cursor-pointer group"
+              className="p-3 text-left flex items-center justify-between gap-2 text-xs rounded-lg border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] bg-[#f5f7fa] dark:bg-[#0b0d14] hover:border-[#111827]/[0.18] dark:hover:border-[#eef0f5]/[0.18] text-[#111827] dark:text-[#eef0f5] transition-colors duration-150 cursor-pointer group"
             >
               <span className="truncate">{q}</span>
               <ArrowUpRight
-                className="w-4 h-4 text-[#737373] dark:text-[#85858b] group-hover:text-[#2563eb] dark:group-hover:text-[#3b82f6] shrink-0 transition-colors duration-150"
+                className="w-4 h-4 text-[#6b7487] dark:text-[#7a8296] group-hover:text-[#2563eb] dark:group-hover:text-[#3b82f6] shrink-0 transition-colors duration-150"
                 strokeWidth={1.5}
               />
             </button>

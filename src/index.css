@@ -20,14 +20,14 @@
   }
 
   body {
-    background-color: #fafafa;
-    color: #171717;
+    background-color: #f5f7fa;
+    color: #111827;
     transition: background-color 180ms var(--ease-standard), color 180ms var(--ease-standard);
   }
 
   .dark body {
-    background-color: #0e0e11;
-    color: #ededed;
+    background-color: #0b0d14;
+    color: #eef0f5;
   }
 
   h1 {
@@ -127,18 +127,18 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(23, 23, 23, 0.16);
+  background: rgba(17, 24, 39, 0.16);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(23, 23, 23, 0.28);
+  background: rgba(17, 24, 39, 0.28);
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(237, 237, 237, 0.14);
+  background: rgba(238, 240, 245, 0.14);
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(237, 237, 237, 0.24);
+  background: rgba(238, 240, 245, 0.24);
 }

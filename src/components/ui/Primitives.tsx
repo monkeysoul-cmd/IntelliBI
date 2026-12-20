@@ -11,15 +11,15 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'secondary', size = 'md', type = 'button', icon, children, ...props }, ref) => {
     const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
       primary:
-        'bg-[#171717] hover:bg-[#2a2a2c] text-white border border-[#171717] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] dark:bg-[#ededed] dark:text-[#0e0e11] dark:border-[#ededed] dark:hover:bg-white font-medium',
+        'bg-[#111827] hover:bg-[#1f2937] text-white border border-[#111827] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] dark:bg-[#eef0f5] dark:text-[#07080d] dark:border-[#eef0f5] dark:hover:bg-white font-medium',
       accent:
         'bg-[#2563eb] hover:bg-[#1d4ed8] text-white border border-[#2563eb] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] dark:bg-[#3b82f6] dark:hover:bg-[#2563eb] dark:border-[#3b82f6] font-medium',
       secondary:
-        'bg-white text-[#171717] hover:bg-[#f4f4f5] border border-[#171717]/[0.08] shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:bg-[#1c1c21] dark:text-[#ededed] dark:border-[#ededed]/[0.08] dark:hover:bg-[#24242a] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] font-medium',
+        'bg-white text-[#111827] hover:bg-[#eceff4] border border-[#111827]/[0.08] shadow-[0_1px_2px_rgba(17,24,39,0.04)] dark:bg-[#1a1e28] dark:text-[#eef0f5] dark:border-[#eef0f5]/[0.08] dark:hover:bg-[#232836] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] font-medium',
       outline:
-        'bg-transparent text-[#525252] hover:text-[#171717] hover:bg-[#f4f4f5] border border-[#171717]/[0.08] dark:text-[#a1a1a6] dark:border-[#ededed]/[0.08] dark:hover:text-[#ededed] dark:hover:bg-[#1c1c21]',
+        'bg-transparent text-[#4b5565] hover:text-[#111827] hover:bg-[#eceff4] border border-[#111827]/[0.08] dark:text-[#a3a9b8] dark:border-[#eef0f5]/[0.08] dark:hover:text-[#eef0f5] dark:hover:bg-[#1a1e28]',
       ghost:
-        'bg-transparent text-[#525252] hover:text-[#171717] hover:bg-[#171717]/[0.05] border border-transparent dark:text-[#a1a1a6] dark:hover:text-[#ededed] dark:hover:bg-[#ededed]/[0.06]',
+        'bg-transparent text-[#4b5565] hover:text-[#111827] hover:bg-[#111827]/[0.05] border border-transparent dark:text-[#a3a9b8] dark:hover:text-[#eef0f5] dark:hover:bg-[#eef0f5]/[0.06]',
       danger:
         'bg-[#dc2626] text-white hover:bg-[#b91c1c] border border-[#dc2626] dark:bg-[#e5484d] dark:hover:bg-[#dc2626]',
     };
@@ -38,7 +38,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         className={cn(
           'inline-flex items-center justify-center font-medium whitespace-nowrap shrink-0',
           'transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]/50 focus-visible:ring-offset-1 dark:focus-visible:ring-[#3b82f6]/50 dark:focus-visible:ring-offset-[#0e0e11]',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]/50 focus-visible:ring-offset-1 dark:focus-visible:ring-[#3b82f6]/50 dark:focus-visible:ring-offset-[#0b0d14]',
           'disabled:opacity-40 disabled:pointer-events-none cursor-pointer active:scale-[0.98]',
           variants[variant],
           sizes[size],
@@ -67,9 +67,9 @@ export function Surface({
   return (
     <div
       className={cn(
-        'bg-white dark:bg-[#141417] border border-[#171717]/[0.08] dark:border-[#ededed]/[0.08] rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]',
+        'bg-white dark:bg-[#11141c] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] rounded-xl shadow-[0_1px_2px_rgba(17,24,39,0.04)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]',
         hover &&
-          'transition-[border-color,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#171717]/[0.16] dark:hover:border-[#ededed]/[0.16]',
+          'transition-[border-color,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#111827]/[0.16] dark:hover:border-[#eef0f5]/[0.16]',
         className
       )}
       {...props}
@@ -92,7 +92,7 @@ export function Badge({
 }) {
   const styles = {
     neutral:
-      'bg-[#f4f4f5] text-[#525252] border-[#171717]/[0.08] dark:bg-[#1c1c21] dark:text-[#a1a1a6] dark:border-[#ededed]/[0.08]',
+      'bg-[#eceff4] text-[#4b5565] border-[#111827]/[0.08] dark:bg-[#1a1e28] dark:text-[#a3a9b8] dark:border-[#eef0f5]/[0.08]',
     blue:
       'bg-[#eff6ff] text-[#1d4ed8] border-[#2563eb]/20 dark:bg-[#2563eb]/15 dark:text-[#93c5fd] dark:border-[#3b82f6]/25',
     emerald:
@@ -102,16 +102,16 @@ export function Badge({
     rose:
       'bg-[#fef2f2] text-[#dc2626] border-[#dc2626]/20 dark:bg-[#e5484d]/12 dark:text-[#e5484d] dark:border-[#e5484d]/25',
     purple:
-      'bg-[#f4f4f5] text-[#525252] border-[#171717]/[0.08] dark:bg-[#1c1c21] dark:text-[#a1a1a6] dark:border-[#ededed]/[0.08]',
+      'bg-[#eceff4] text-[#4b5565] border-[#111827]/[0.08] dark:bg-[#1a1e28] dark:text-[#a3a9b8] dark:border-[#eef0f5]/[0.08]',
   };
 
   const dotColors = {
-    neutral: 'bg-[#737373] dark:bg-[#85858b]',
+    neutral: 'bg-[#6b7487] dark:bg-[#7a8296]',
     blue: 'bg-[#2563eb] dark:bg-[#3b82f6]',
     emerald: 'bg-[#16a34a] dark:bg-[#4cc38a]',
     amber: 'bg-[#b45309] dark:bg-[#fbbf24]',
     rose: 'bg-[#dc2626] dark:bg-[#e5484d]',
-    purple: 'bg-[#737373] dark:bg-[#85858b]',
+    purple: 'bg-[#6b7487] dark:bg-[#7a8296]',
   };
 
   return (
@@ -133,7 +133,7 @@ export function Keycap({ children, className }: { children: React.ReactNode; cla
     <kbd
       className={cn(
         'inline-flex items-center justify-center min-w-5 h-5 px-1.5 text-[11px] font-mono font-normal rounded border leading-none',
-        'bg-[#f4f4f5] text-[#525252] border-[#171717]/[0.08] dark:bg-[#1c1c21] dark:text-[#a1a1a6] dark:border-[#ededed]/[0.08]',
+        'bg-[#eceff4] text-[#4b5565] border-[#111827]/[0.08] dark:bg-[#1a1e28] dark:text-[#a3a9b8] dark:border-[#eef0f5]/[0.08]',
         className
       )}
     >
@@ -146,7 +146,7 @@ export function Skeleton({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        'animate-pulse rounded-lg bg-[#171717]/[0.06] dark:bg-[#ededed]/[0.06]',
+        'rounded-lg bg-[#111827]/[0.05] dark:bg-[#eef0f5]/[0.06]',
         className
       )}
     />
