@@ -189,7 +189,7 @@ export function HistoryPage() {
               )}
 
               {item.generatedSql && (
-                <pre className="p-3 rounded-lg bg-[#0f0f10] border border-[#111827]/[0.1] dark:border-[#eef0f5]/[0.08] text-[#eef0f5]/90 font-mono text-xs overflow-x-auto max-h-24">
+                <pre className="p-3 rounded-lg bg-[#0b0d14] border border-[#111827]/[0.1] dark:border-[#eef0f5]/[0.08] text-[#eef0f5]/90 font-mono text-xs overflow-x-auto max-h-24">
                   <code>{item.generatedSql}</code>
                 </pre>
               )}

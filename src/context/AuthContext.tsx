@@ -116,7 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = () => {
     const token = getAuthToken();
     if (token) {
-      void authApi.logout().catch(() => {});
+      void authApi.logout(token).catch(() => {});
     }
     window.sessionStorage.setItem('intellibi_signed_out', '1');
     setAuthToken(null);

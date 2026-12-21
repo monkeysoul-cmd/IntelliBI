@@ -56,7 +56,12 @@ export function AnalystPage() {
   }, []);
 
   const runQuestion = useCallback(
-    async (questionText: string, existingHistory: AnalyticsQueryResponse[], forceReplace = false) => {
+    async (
+      questionText: string,
+      existingHistory: AnalyticsQueryResponse[],
+      forceReplace = false,
+      overrideConversationId?: string
+    ) => {
       const cleaned = questionText.trim();
       if (!cleaned) return;
       if (isStreaming && !forceReplace) return;
@@ -64,6 +69,8 @@ export function AnalystPage() {
       abortControllerRef.current?.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
+
+      const targetConvId = overrideConversationId ?? conversationId;
 
       setError(null);
       setIsStreaming(true);
@@ -83,7 +90,7 @@ export function AnalystPage() {
         await analyticsApi.queryStream(
           {
             question: cleaned,
-            conversationId,
+            conversationId: targetConvId,
             conversationHistory: historyContext,
           },
           {
@@ -144,6 +151,7 @@ export function AnalystPage() {
 
     if (historyIdParam) {
       const id = Number(historyIdParam);
+      let active = true;
       if (Number.isInteger(id) && id > 0) {
         abortControllerRef.current?.abort();
         setError(null);
@@ -153,24 +161,30 @@ export function AnalystPage() {
         analyticsApi
           .getHistoryItem(id)
           .then((record) => {
+            if (!active) return;
             setConversationId(record.conversationId || `conv-${Date.now()}`);
             setMessages([record]);
             setSavedReportIds({});
             setFeedbackMap(record.feedback ? { [record.queryId]: record.feedback } : {});
           })
-          .catch(() => setError('Could not reopen the selected historical query.'));
+          .catch(() => {
+            if (active) setError('Could not reopen the selected historical query.');
+          });
       }
       setSearchParams({}, { replace: true });
-      return;
+      return () => {
+        active = false;
+      };
     }
 
     if (qParam) {
+      const nextConvId = `conv-${Date.now()}`;
       setSearchParams({}, { replace: true });
-      setConversationId(`conv-${Date.now()}`);
+      setConversationId(nextConvId);
       setMessages([]);
       setSavedReportIds({});
       setFeedbackMap({});
-      runQuestion(qParam, [], true);
+      void runQuestion(qParam, [], true, nextConvId);
     }
   }, [searchParams, setSearchParams, runQuestion]);
 
@@ -192,14 +206,26 @@ export function AnalystPage() {
     setIsStreaming(false);
     setConversationId(`conv-${Date.now()}`);
     setMessages([]);
+    setSavedReportIds({});
+    setFeedbackMap({});
+    setInput('');
     setError(null);
     setLiveSteps([]);
     setActiveQuestion(null);
   };
 
+  const handleCancelStream = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsStreaming(false);
+    setActiveQuestion(null);
+    setLiveSteps([]);
+  };
+
   const handleSaveReport = async (item: AnalyticsQueryResponse) => {
     if (savingReportId === item.queryId || savedReportIds[item.queryId]) return;
     setSavingReportId(item.queryId);
+    setError(null);
     try {
       await reportsApi.generate({
         title: item.visualization?.title || item.question.slice(0, 120),
@@ -214,8 +240,9 @@ export function AnalystPage() {
         rows: item.rows ?? [],
       });
       setSavedReportIds((prev) => ({ ...prev, [item.queryId]: true }));
-    } catch {
-      setError('Unable to save analytical report. Please try again.');
+    } catch (err: unknown) {
+      const serverMsg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setError(serverMsg || 'Unable to save analytical report. Please try again.');
     } finally {
       setSavingReportId(null);
     }
@@ -587,24 +614,27 @@ export function AnalystPage() {
             <div className="hidden sm:flex items-center px-1">
               <Keycap>Enter</Keycap>
             </div>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              disabled={isStreaming || !input.trim()}
-            >
-              {isStreaming ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
-                  <span>Running</span>
-                </>
-              ) : (
-                <>
-                  <Send className="w-4 h-4" strokeWidth={1.5} />
-                  <span>Run query</span>
-                </>
-              )}
-            </Button>
+            {isStreaming ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleCancelStream}
+              >
+                <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
+                <span>Stop</span>
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={!input.trim()}
+              >
+                <Send className="w-4 h-4" strokeWidth={1.5} />
+                <span>Run query</span>
+              </Button>
+            )}
           </form>
         </Surface>
       </div>

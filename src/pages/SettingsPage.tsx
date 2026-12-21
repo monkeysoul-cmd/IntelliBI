@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, LogOut, Moon, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -15,6 +15,7 @@ export function SettingsPage() {
   const [savedOk, setSavedOk] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<DatabaseStatusInfo | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setMaxRows(settings.maxRows);
@@ -22,13 +23,30 @@ export function SettingsPage() {
   }, [settings]);
 
   useEffect(() => {
-    databaseApi.getStatus().then(setStatus).catch(() => setStatus(null));
+    let active = true;
+    databaseApi
+      .getStatus()
+      .then((res) => {
+        if (active) setStatus(res);
+      })
+      .catch(() => {
+        if (active) setStatus(null);
+      });
+    return () => {
+      active = false;
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+    };
   }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSavedOk(false);
+    if (savedTimerRef.current !== null) {
+      window.clearTimeout(savedTimerRef.current);
+    }
     setSaving(true);
     try {
       const sanitizedRows = Math.min(Math.max(Number(maxRows) || 250, 10), 1000);
@@ -37,9 +55,10 @@ export function SettingsPage() {
       setQueryTimeoutMs(sanitizedTimeout);
       await updateSettings({ maxRows: sanitizedRows, queryTimeoutMs: sanitizedTimeout });
       setSavedOk(true);
-      setTimeout(() => setSavedOk(false), 2500);
-    } catch {
-      setError('Failed to save query execution guardrails.');
+      savedTimerRef.current = window.setTimeout(() => setSavedOk(false), 2500);
+    } catch (err: unknown) {
+      const serverMsg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setError(serverMsg || 'Failed to save query execution guardrails.');
     } finally {
       setSaving(false);
     }
@@ -190,7 +209,7 @@ export function SettingsPage() {
           <div>
             <dt className="text-[#6b7487] dark:text-[#7a8296]">Database engine</dt>
             <dd className="font-mono font-medium text-[#111827] dark:text-[#eef0f5] mt-1">
-              PostgreSQL 16 (Embedded)
+              {status?.version ? `${status.version} (Embedded)` : 'PostgreSQL (Embedded)'}
             </dd>
           </div>
         </dl>
