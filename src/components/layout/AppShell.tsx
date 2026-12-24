@@ -215,10 +215,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-[2px] transition-opacity duration-150"
+            className="fixed inset-0 bg-black/50 backdrop-blur-[2px] animate-backdrop"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative w-64 max-w-[80vw] border-r border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] h-full z-10 shadow-xl">
+          <aside className="relative w-64 max-w-[80vw] border-r border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] h-full z-10 shadow-xl animate-drawer-in">
             {renderSidebarContent()}
           </aside>
         </div>

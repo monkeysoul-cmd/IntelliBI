@@ -596,7 +596,7 @@ export function AnalystPage() {
       </div>
 
       {/* Sticky Query Input Console */}
-      <div className="sticky bottom-4 z-20 stagger-3">
+      <div className="sticky bottom-4 z-20">
         <Surface className="p-2 shadow-[0_8px_24px_rgba(0,0,0,0.06)] dark:shadow-none border border-[#111827]/[0.12] dark:border-[#eef0f5]/[0.12]">
           <form onSubmit={handleSubmit} className="flex items-center gap-2">
             <label htmlFor="analyst-question-input" className="sr-only">

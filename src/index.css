@@ -59,7 +59,7 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -72,42 +72,68 @@
   }
 }
 
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .animate-enter {
-  animation: enter-up 360ms var(--ease-standard) both;
+  animation: enter-up 340ms var(--ease-standard) both;
 }
 
 .stagger-1 {
-  animation-delay: 40ms;
+  animation: enter-up 340ms var(--ease-standard) 40ms both;
 }
 
 .stagger-2 {
-  animation-delay: 80ms;
+  animation: enter-up 340ms var(--ease-standard) 80ms both;
 }
 
 .stagger-3 {
-  animation-delay: 120ms;
+  animation: enter-up 340ms var(--ease-standard) 120ms both;
 }
 
 .stagger-4 {
-  animation-delay: 160ms;
+  animation: enter-up 340ms var(--ease-standard) 160ms both;
 }
 
 .stagger-5 {
-  animation-delay: 200ms;
+  animation: enter-up 340ms var(--ease-standard) 200ms both;
 }
 
 .stagger-6 {
-  animation-delay: 240ms;
+  animation: enter-up 340ms var(--ease-standard) 240ms both;
 }
 
 .animate-chart-enter {
-  animation: fade-in-fast 420ms var(--ease-standard) both;
-  animation-delay: 120ms;
+  animation: fade-in-fast 380ms var(--ease-standard) 80ms both;
+}
+
+.animate-backdrop {
+  animation: fade-in-fast 180ms var(--ease-standard) both;
+}
+
+.animate-drawer-in {
+  animation: drawer-in 220ms var(--ease-standard) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-enter,
-  .animate-chart-enter {
+  .stagger-1,
+  .stagger-2,
+  .stagger-3,
+  .stagger-4,
+  .stagger-5,
+  .stagger-6,
+  .animate-chart-enter,
+  .animate-backdrop,
+  .animate-drawer-in {
     animation: none;
   }
 }

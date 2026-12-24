@@ -477,12 +477,12 @@ export function OverviewPage() {
                       </div>
                       <div className="w-full h-1.5 rounded-full bg-[#eceff4] dark:bg-[#1a1e28] overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          className={`h-full w-full origin-left rounded-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                             idx === 0
                               ? 'bg-[#2563eb] dark:bg-[#3b82f6]'
                               : 'bg-[#94a3b8] dark:bg-[#475569]'
                           }`}
-                          style={{ width: `${Math.max(4, Math.min(100, share))}%` }}
+                          style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, share / 100))})` }}
                         />
                       </div>
                       <div className="flex items-center justify-between text-xs text-[#6b7487] dark:text-[#7a8296] font-mono tabular-nums">

@@ -265,175 +265,179 @@ async function initializeSchemaAndSeed(pg: PGlite): Promise<void> {
 
   const rand = createSeededRandom(20261120);
 
-  // 1. Insert 24 products
-  for (const p of SEED_PRODUCTS) {
-    await pg.query(
-      `INSERT INTO products (product_name, category, price, cost, stock_quantity)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [p.name, p.category, p.price, p.cost, p.stock]
-    );
-  }
-
-  // 2. Insert 60 realistic enterprise customers across regions & acquisition months (2024-06 to 2026-11)
-  const customerCount = 60;
-  const regionCustomerBuckets: string[] = [];
-  for (const rc of REGION_CITIES) {
-    const count = Math.round(rc.weight * customerCount);
-    for (let i = 0; i < count; i++) {
-      regionCustomerBuckets.push(rc.region);
-    }
-  }
-  while (regionCustomerBuckets.length < customerCount) {
-    regionCustomerBuckets.push('North America');
-  }
-
-  for (let i = 0; i < customerCount; i++) {
-    const region = regionCustomerBuckets[i];
-    const rc = REGION_CITIES.find((r) => r.region === region) ?? REGION_CITIES[0];
-    const city = rc.cities[i % rc.cities.length];
-    const prefix = COMPANY_PREFIXES[i % COMPANY_PREFIXES.length];
-    const suffix = COMPANY_SUFFIXES[Math.floor(i / 2) % COMPANY_SUFFIXES.length];
-    const name = i >= 30 ? `${prefix} ${suffix} Intl` : `${prefix} ${suffix}`;
-    const slug = `${prefix.toLowerCase()}-${suffix.toLowerCase().replace(/\s+/g, '')}-${i + 1}`;
-    const email = `procurement@${slug}.example.com`;
-
-    // Spread acquisition dates from Jan 2024 to Nov 2026, with North America & Europe strong recently
-    const monthsAgo = Math.floor(rand() * 30);
-    const createdDate = new Date(Date.UTC(2026, 10 - monthsAgo, 1 + Math.floor(rand() * 26)));
-    const createdStr = createdDate.toISOString().slice(0, 19).replace('T', ' ');
-
-    await pg.query(
-      `INSERT INTO customers (customer_name, email, city, region, created_at)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [name, email, city, region, createdStr]
-    );
-  }
-
-  // 3. Insert 360 realistic orders across 24 months (Dec 2024 through Nov 2026)
-  // Customers 1..8 intentionally exhibit purchase decline (heavy orders in 2025, very few/small in 2026)
-  // so analytical questions about "customers whose purchases have declined" yield crisp, genuine insights!
-  const paymentMethods = ['Corporate Invoice', 'Credit Card', 'Wire Transfer', 'ACH', 'PayPal'];
-  const orderDateSlots: Array<{ year: number; month: number; count: number }> = [];
-
-  // 24 months from Dec 2024 to Nov 2026 with realistic seasonal & upward B2B growth trajectory
-  const monthlyTargets = [
-    { y: 2024, m: 12, c: 12 },
-    { y: 2025, m: 1, c: 11 },
-    { y: 2025, m: 2, c: 12 },
-    { y: 2025, m: 3, c: 14 },
-    { y: 2025, m: 4, c: 13 },
-    { y: 2025, m: 5, c: 15 },
-    { y: 2025, m: 6, c: 16 },
-    { y: 2025, m: 7, c: 14 },
-    { y: 2025, m: 8, c: 15 },
-    { y: 2025, m: 9, c: 17 },
-    { y: 2025, m: 10, c: 16 },
-    { y: 2025, m: 11, c: 19 },
-    { y: 2025, m: 12, c: 21 },
-    { y: 2026, m: 1, c: 14 },
-    { y: 2026, m: 2, c: 15 },
-    { y: 2026, m: 3, c: 17 },
-    { y: 2026, m: 4, c: 16 },
-    { y: 2026, m: 5, c: 18 },
-    { y: 2026, m: 6, c: 19 },
-    { y: 2026, m: 7, c: 18 },
-    { y: 2026, m: 8, c: 20 },
-    { y: 2026, m: 9, c: 22 },
-    { y: 2026, m: 10, c: 23 },
-    { y: 2026, m: 11, c: 21 }, // Current month (Nov 2026 up to Nov 20)
-  ];
-
-  for (const slot of monthlyTargets) {
-    orderDateSlots.push({ year: slot.y, month: slot.m, count: slot.c });
-  }
-
-  for (const slot of orderDateSlots) {
-    const maxDay = slot.year === 2026 && slot.month === 11 ? 20 : 28;
-    for (let k = 0; k < slot.count; k++) {
-      let customerId: number;
-      if (slot.year === 2025 && rand() < 0.28) {
-        // Declining cohort: heavy purchases in 2025
-        customerId = 1 + Math.floor(rand() * 8);
-      } else if (slot.year === 2026 && rand() < 0.04) {
-        // Much fewer orders in 2026 for customers 1..8
-        customerId = 1 + Math.floor(rand() * 8);
-      } else {
-        customerId = 9 + Math.floor(rand() * (customerCount - 8));
-      }
-
-      const day = 1 + Math.floor(rand() * maxDay);
-      const orderDate = `${slot.year}-${String(slot.month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      const statusRoll = rand();
-      const orderStatus =
-        statusRoll < 0.80
-          ? 'Completed'
-          : statusRoll < 0.90
-            ? 'Shipped'
-            : statusRoll < 0.95
-              ? 'Processing'
-              : 'Cancelled';
-
-      // Build 1 to 4 distinct products per order, weighting flagship items slightly higher
-      const itemCount = 1 + Math.floor(rand() * 3);
-      const chosenIndices = new Set<number>();
-      while (chosenIndices.size < itemCount) {
-        const bias = rand();
-        let prodIdx: number;
-        if (bias < 0.35) {
-          // Flagship high-demand SKUs
-          const topSkus = [1, 8, 12, 13, 4, 0];
-          prodIdx = topSkus[Math.floor(rand() * topSkus.length)];
-        } else {
-          prodIdx = Math.floor(rand() * SEED_PRODUCTS.length);
-        }
-        chosenIndices.add(prodIdx);
-      }
-
-      let orderTotal = 0;
-      const lineItems: Array<{ productId: number; qty: number; unitPrice: number }> = [];
-      for (const idx of chosenIndices) {
-        const prod = SEED_PRODUCTS[idx];
-        const qty =
-          customerId <= 8 && slot.year === 2025
-            ? 2 + Math.floor(rand() * 4)
-            : 1 + Math.floor(rand() * 3);
-        const unitPrice = prod.price;
-        orderTotal += qty * unitPrice;
-        lineItems.push({ productId: idx + 1, qty, unitPrice });
-      }
-      orderTotal = Math.round(orderTotal * 100) / 100;
-
-      const orderRes = await pg.query<{ order_id: number }>(
-        `INSERT INTO orders (customer_id, order_date, order_status, total_amount)
-         VALUES ($1, $2, $3, $4)
-         RETURNING order_id`,
-        [customerId, orderDate, orderStatus, orderTotal]
+  // Run analytics seed atomically inside a single transaction so partial startups never leave half-seeded tables
+  await pg.transaction(async (tx) => {
+    // 1. Insert 24 products
+    for (const p of SEED_PRODUCTS) {
+      await tx.query(
+        `INSERT INTO products (product_name, category, price, cost, stock_quantity)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [p.name, p.category, p.price, p.cost, p.stock]
       );
-      const orderId = orderRes.rows[0].order_id;
+    }
 
-      for (const li of lineItems) {
-        await pg.query(
-          `INSERT INTO order_items (order_id, product_id, quantity, unit_price)
+    // 2. Insert 60 realistic enterprise customers across regions & acquisition months (2024-06 to 2026-11-20)
+    const customerCount = 60;
+    const regionCustomerBuckets: string[] = [];
+    for (const rc of REGION_CITIES) {
+      const count = Math.round(rc.weight * customerCount);
+      for (let i = 0; i < count; i++) {
+        regionCustomerBuckets.push(rc.region);
+      }
+    }
+    while (regionCustomerBuckets.length < customerCount) {
+      regionCustomerBuckets.push('North America');
+    }
+
+    for (let i = 0; i < customerCount; i++) {
+      const region = regionCustomerBuckets[i];
+      const rc = REGION_CITIES.find((r) => r.region === region) ?? REGION_CITIES[0];
+      const city = rc.cities[i % rc.cities.length];
+      const prefix = COMPANY_PREFIXES[i % COMPANY_PREFIXES.length];
+      const suffix = COMPANY_SUFFIXES[Math.floor(i / 2) % COMPANY_SUFFIXES.length];
+      const name = i >= 30 ? `${prefix} ${suffix} Intl` : `${prefix} ${suffix}`;
+      const slug = `${prefix.toLowerCase()}-${suffix.toLowerCase().replace(/\s+/g, '')}-${i + 1}`;
+      const email = `procurement@${slug}.example.com`;
+
+      // Spread acquisition dates from Jun 2024 through Nov 20, 2026
+      const monthsAgo = Math.floor(rand() * 30);
+      const maxDay = monthsAgo === 0 ? 20 : 26;
+      const createdDate = new Date(Date.UTC(2026, 10 - monthsAgo, 1 + Math.floor(rand() * maxDay)));
+      const createdStr = createdDate.toISOString().slice(0, 19).replace('T', ' ');
+
+      await tx.query(
+        `INSERT INTO customers (customer_name, email, city, region, created_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [name, email, city, region, createdStr]
+      );
+    }
+
+    // 3. Insert 360 realistic orders across 24 months (Dec 2024 through Nov 2026)
+    // Customers 1..8 intentionally exhibit purchase decline (heavy orders in 2025, very few/small in 2026)
+    // so analytical questions about "customers whose purchases have declined" yield crisp, genuine insights!
+    const paymentMethods = ['Corporate Invoice', 'Credit Card', 'Wire Transfer', 'ACH', 'PayPal'];
+    const orderDateSlots: Array<{ year: number; month: number; count: number }> = [];
+
+    // 24 months from Dec 2024 to Nov 2026 with realistic seasonal & upward B2B growth trajectory
+    const monthlyTargets = [
+      { y: 2024, m: 12, c: 12 },
+      { y: 2025, m: 1, c: 11 },
+      { y: 2025, m: 2, c: 12 },
+      { y: 2025, m: 3, c: 14 },
+      { y: 2025, m: 4, c: 13 },
+      { y: 2025, m: 5, c: 15 },
+      { y: 2025, m: 6, c: 16 },
+      { y: 2025, m: 7, c: 14 },
+      { y: 2025, m: 8, c: 15 },
+      { y: 2025, m: 9, c: 17 },
+      { y: 2025, m: 10, c: 16 },
+      { y: 2025, m: 11, c: 19 },
+      { y: 2025, m: 12, c: 21 },
+      { y: 2026, m: 1, c: 14 },
+      { y: 2026, m: 2, c: 15 },
+      { y: 2026, m: 3, c: 17 },
+      { y: 2026, m: 4, c: 16 },
+      { y: 2026, m: 5, c: 18 },
+      { y: 2026, m: 6, c: 19 },
+      { y: 2026, m: 7, c: 18 },
+      { y: 2026, m: 8, c: 20 },
+      { y: 2026, m: 9, c: 22 },
+      { y: 2026, m: 10, c: 23 },
+      { y: 2026, m: 11, c: 21 }, // Current month (Nov 2026 up to Nov 20)
+    ];
+
+    for (const slot of monthlyTargets) {
+      orderDateSlots.push({ year: slot.y, month: slot.m, count: slot.c });
+    }
+
+    for (const slot of orderDateSlots) {
+      const maxDay = slot.year === 2026 && slot.month === 11 ? 20 : 28;
+      for (let k = 0; k < slot.count; k++) {
+        let customerId: number;
+        if (slot.year === 2025 && rand() < 0.28) {
+          // Declining cohort: heavy purchases in 2025
+          customerId = 1 + Math.floor(rand() * 8);
+        } else if (slot.year === 2026 && rand() < 0.04) {
+          // Much fewer orders in 2026 for customers 1..8
+          customerId = 1 + Math.floor(rand() * 8);
+        } else {
+          customerId = 9 + Math.floor(rand() * (customerCount - 8));
+        }
+
+        const day = 1 + Math.floor(rand() * maxDay);
+        const orderDate = `${slot.year}-${String(slot.month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const statusRoll = rand();
+        const orderStatus =
+          statusRoll < 0.80
+            ? 'Completed'
+            : statusRoll < 0.90
+              ? 'Shipped'
+              : statusRoll < 0.95
+                ? 'Processing'
+                : 'Cancelled';
+
+        // Build 1 to 4 distinct products per order, weighting flagship items slightly higher
+        const itemCount = 1 + Math.floor(rand() * 3);
+        const chosenIndices = new Set<number>();
+        while (chosenIndices.size < itemCount) {
+          const bias = rand();
+          let prodIdx: number;
+          if (bias < 0.35) {
+            // Flagship high-demand SKUs
+            const topSkus = [1, 8, 12, 13, 4, 0];
+            prodIdx = topSkus[Math.floor(rand() * topSkus.length)];
+          } else {
+            prodIdx = Math.floor(rand() * SEED_PRODUCTS.length);
+          }
+          chosenIndices.add(prodIdx);
+        }
+
+        let orderTotal = 0;
+        const lineItems: Array<{ productId: number; qty: number; unitPrice: number }> = [];
+        for (const idx of chosenIndices) {
+          const prod = SEED_PRODUCTS[idx];
+          const qty =
+            customerId <= 8 && slot.year === 2025
+              ? 2 + Math.floor(rand() * 4)
+              : 1 + Math.floor(rand() * 3);
+          const unitPrice = prod.price;
+          orderTotal += qty * unitPrice;
+          lineItems.push({ productId: idx + 1, qty, unitPrice });
+        }
+        orderTotal = Math.round(orderTotal * 100) / 100;
+
+        const orderRes = await tx.query<{ order_id: number }>(
+          `INSERT INTO orders (customer_id, order_date, order_status, total_amount)
+           VALUES ($1, $2, $3, $4)
+           RETURNING order_id`,
+          [customerId, orderDate, orderStatus, orderTotal]
+        );
+        const orderId = orderRes.rows[0].order_id;
+
+        for (const li of lineItems) {
+          await tx.query(
+            `INSERT INTO order_items (order_id, product_id, quantity, unit_price)
+             VALUES ($1, $2, $3, $4)`,
+            [orderId, li.productId, li.qty, li.unitPrice]
+          );
+        }
+
+        const paymentMethod = paymentMethods[Math.floor(rand() * paymentMethods.length)];
+        const paymentStatus =
+          orderStatus === 'Cancelled'
+            ? 'Refunded'
+            : orderStatus === 'Processing'
+              ? 'Pending'
+              : 'Completed';
+
+        await tx.query(
+          `INSERT INTO payments (order_id, payment_method, payment_status, amount)
            VALUES ($1, $2, $3, $4)`,
-          [orderId, li.productId, li.qty, li.unitPrice]
+          [orderId, paymentMethod, paymentStatus, orderTotal]
         );
       }
-
-      const paymentMethod = paymentMethods[Math.floor(rand() * paymentMethods.length)];
-      const paymentStatus =
-        orderStatus === 'Cancelled'
-          ? 'Refunded'
-          : orderStatus === 'Processing'
-            ? 'Pending'
-            : 'Completed';
-
-      await pg.query(
-        `INSERT INTO payments (order_id, payment_method, payment_status, amount)
-         VALUES ($1, $2, $3, $4)`,
-        [orderId, paymentMethod, paymentStatus, orderTotal]
-      );
     }
-  }
+  });
 
   // Seed 3 initial realistic query history entries for the demo analyst so History & Recent Queries look populated immediately
   const demoUserRes = await pg.query<{ id: number }>(
@@ -488,7 +492,11 @@ async function initializeSchemaAndSeed(pg: PGlite): Promise<void> {
           execResult.rows.length,
           0,
           sh.summary,
-          JSON.stringify({ columns: execResult.columns, rows: execResult.rows }),
+          JSON.stringify({
+            columns: execResult.columns,
+            rows: execResult.rows,
+            truncated: execResult.truncated,
+          }),
           JSON.stringify(vizConfig),
           JSON.stringify([sh.summary]),
           JSON.stringify([
@@ -568,7 +576,13 @@ function normalizeRowValue(value: unknown, dataTypeID?: number): unknown {
     // PG DATE (OID 1082) and fallback
     return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
   }
-  if (typeof value === 'bigint') return Number(value);
+  if (value instanceof Uint8Array) {
+    return '[binary]';
+  }
+  if (typeof value === 'bigint') {
+    const num = Number(value);
+    return Number.isSafeInteger(num) ? num : value.toString();
+  }
   if (typeof value === 'string') {
     // Convert numeric PostgreSQL strings (NUMERIC / INT / FLOAT) to numbers without mangling TEXT codes like '00123'
     const isNumericCol = dataTypeID === undefined || PG_NUMERIC_OIDS.has(dataTypeID);
@@ -603,9 +617,9 @@ export async function executeReadOnlyAnalyticsQuery(
     // Use pg.transaction() so PGlite acquires its internal _transactionMutex,
     // and switch to the restricted analytics_reader role inside the READ ONLY transaction.
     return pg.transaction(async (tx) => {
-      await tx.exec('SET TRANSACTION READ ONLY');
-      await tx.exec('SET LOCAL ROLE analytics_reader');
-      await tx.exec(`SET LOCAL statement_timeout = '${safeTimeout}ms'`);
+      await tx.exec(
+        `SET TRANSACTION READ ONLY; SET LOCAL ROLE analytics_reader; SET LOCAL statement_timeout = '${safeTimeout}ms';`
+      );
       const result = await tx.query<Record<string, unknown>>(sql);
       const executionTimeMs = Math.max(1, Date.now() - start);
       const columns = result.fields.map((f) => f.name);

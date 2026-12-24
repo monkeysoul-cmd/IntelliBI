@@ -60,8 +60,11 @@ CREATE TABLE IF NOT EXISTS app_users (
   email VARCHAR(160) NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role VARCHAR(40) NOT NULL DEFAULT 'analyst',
+  token_version INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE app_users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS app_settings (
   user_id INTEGER PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
@@ -91,6 +94,8 @@ CREATE TABLE IF NOT EXISTS app_query_history (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE INDEX IF NOT EXISTS idx_app_query_history_user ON app_query_history(user_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS app_reports (
   id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -105,3 +110,19 @@ CREATE TABLE IF NOT EXISTS app_reports (
   result_payload JSONB,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX IF NOT EXISTS idx_app_reports_user ON app_reports(user_id, created_at DESC);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'analytics_reader') THEN
+    CREATE ROLE analytics_reader NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+  END IF;
+END $$;
+
+REVOKE ALL ON TABLE app_users, app_settings, app_query_history, app_reports FROM PUBLIC;
+REVOKE ALL ON TABLE app_users, app_settings, app_query_history, app_reports FROM analytics_reader;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM analytics_reader;
+GRANT USAGE ON SCHEMA public TO analytics_reader;
+GRANT SELECT ON TABLE customers, products, orders, order_items, payments TO analytics_reader;
