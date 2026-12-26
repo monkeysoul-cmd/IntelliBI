@@ -260,12 +260,12 @@ export function AnalystPage() {
   return (
     <div className="flex flex-col min-h-[calc(100vh-8rem)] space-y-6 animate-enter">
       {/* Page Title & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-medium text-[#111827] dark:text-[#eef0f5]">
+          <h1 className="text-2xl sm:text-3xl font-medium text-[#0f172a] dark:text-[#eef2f8]">
             AI Business Analyst
           </h1>
-          <p className="text-sm text-[#6b7487] dark:text-[#7a8296] mt-1">
+          <p className="text-sm text-[#64748b] dark:text-[#6e7b91] mt-1">
             Natural-language questions compiled into AST-verified read-only PostgreSQL queries
           </p>
         </div>
@@ -280,18 +280,18 @@ export function AnalystPage() {
 
       {/* Empty State Welcome & Prompt Deck */}
       {messages.length === 0 && !isStreaming && (
-        <Surface className="p-6 space-y-6 stagger-1">
+        <Surface variant="elevated" className="p-6 sm:p-7 space-y-6 stagger-1">
           <div className="max-w-2xl space-y-2">
-            <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+            <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
               Query the PostgreSQL dataset in plain English
             </h2>
-            <p className="text-sm text-[#4b5565] dark:text-[#a3a9b8] leading-relaxed">
+            <p className="text-sm text-[#475569] dark:text-[#9aa5b8] leading-relaxed">
               Each inquiry runs through a 9-node verification graph that inspects schema relationships, generates read-only SQL, checks AST constraints, executes in a bounded transaction, and summarizes exact results.
             </p>
           </div>
 
           <div className="space-y-3">
-            <span className="text-xs text-[#6b7487] dark:text-[#7a8296] block">
+            <span className="text-xs text-[#64748b] dark:text-[#6e7b91] block">
               Suggested inquiries
             </span>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -300,12 +300,12 @@ export function AnalystPage() {
                   key={item.q}
                   type="button"
                   onClick={() => runQuestion(item.q, messages)}
-                  className="p-4 text-left rounded-lg border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] bg-[#f5f7fa] dark:bg-[#0b0d14] hover:border-[#111827]/[0.18] dark:hover:border-[#eef0f5]/[0.18] transition-colors duration-150 cursor-pointer group"
+                  className="p-4 text-left rounded-lg border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] bg-[#f4f6f9] dark:bg-[#0b0e16] hover:border-[#0f172a]/[0.18] dark:hover:border-[#eef2f8]/[0.18] transition-colors duration-150 cursor-pointer group"
                 >
                   <span className="text-xs font-mono text-[#2563eb] dark:text-[#3b82f6] block mb-1">
                     {item.label}
                   </span>
-                  <span className="text-xs text-[#111827] dark:text-[#eef0f5] leading-snug block">
+                  <span className="text-xs text-[#0f172a] dark:text-[#eef2f8] leading-snug block">
                     {item.q}
                   </span>
                 </button>
@@ -322,16 +322,16 @@ export function AnalystPage() {
             <div className="flex items-center justify-between gap-4 px-1">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-[#2563eb] dark:bg-[#3b82f6] shrink-0" />
-                <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5] truncate">
+                <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8] truncate">
                   {item.question}
                 </h2>
               </div>
-              <span className="text-xs font-mono tabular-nums text-[#6b7487] dark:text-[#7a8296] whitespace-nowrap shrink-0">
+              <span className="text-xs font-mono tabular-nums text-[#64748b] dark:text-[#6e7b91] whitespace-nowrap shrink-0">
                 Query #{item.queryId}
               </span>
             </div>
 
-            <Surface className="p-6 space-y-5">
+            <Surface variant="elevated" className="p-6 space-y-5">
               {/* Security Blocked Banner */}
               {item.executionStatus === 'blocked' && (
                 <div className="p-4 rounded-lg bg-[#fffbeb] dark:bg-[#d97706]/10 border border-[#d97706]/25 flex items-start gap-3">
@@ -340,10 +340,10 @@ export function AnalystPage() {
                     strokeWidth={1.5}
                   />
                   <div className="space-y-1 text-xs">
-                    <p className="font-medium text-[#111827] dark:text-[#eef0f5]">
+                    <p className="font-medium text-[#0f172a] dark:text-[#eef2f8]">
                       Blocked by read-only AST guard
                     </p>
-                    <p className="text-[#4b5565] dark:text-[#a3a9b8] leading-relaxed">
+                    <p className="text-[#475569] dark:text-[#9aa5b8] leading-relaxed">
                       {item.answer}
                     </p>
                   </div>
@@ -353,27 +353,27 @@ export function AnalystPage() {
               {/* Failure Banner */}
               {item.executionStatus === 'failed' && (
                 <div className="space-y-3">
-                  <div className="p-4 rounded-lg bg-[#fef2f2] dark:bg-[#e5484d]/10 border border-[#dc2626]/20 dark:border-[#e5484d]/25 flex items-start gap-3">
+                  <div className="p-4 rounded-lg bg-[#fef2f2] dark:bg-[#f87171]/10 border border-[#dc2626]/20 dark:border-[#f87171]/25 flex items-start gap-3">
                     <AlertTriangle
-                      className="w-4 h-4 text-[#dc2626] dark:text-[#e5484d] shrink-0 mt-0.5"
+                      className="w-4 h-4 text-[#dc2626] dark:text-[#f87171] shrink-0 mt-0.5"
                       strokeWidth={1.5}
                     />
                     <div className="space-y-1 text-xs">
-                      <p className="font-medium text-[#111827] dark:text-[#eef0f5]">
+                      <p className="font-medium text-[#0f172a] dark:text-[#eef2f8]">
                         Execution unsuccessful
                       </p>
-                      <p className="text-[#4b5565] dark:text-[#a3a9b8] leading-relaxed">
+                      <p className="text-[#475569] dark:text-[#9aa5b8] leading-relaxed">
                         {item.answer}
                       </p>
                     </div>
                   </div>
                   {item.recommendations && item.recommendations.length > 0 && (
-                    <div className="p-4 rounded-lg bg-[#f5f7fa] dark:bg-[#0b0d14] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] space-y-2">
-                      <div className="flex items-center gap-2 text-xs font-medium text-[#111827] dark:text-[#eef0f5]">
-                        <Target className="w-4 h-4 text-[#6b7487] dark:text-[#7a8296]" strokeWidth={1.5} />
+                    <div className="p-4 rounded-lg bg-[#f4f6f9] dark:bg-[#0b0e16] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] space-y-2">
+                      <div className="flex items-center gap-2 text-xs font-medium text-[#0f172a] dark:text-[#eef2f8]">
+                        <Target className="w-4 h-4 text-[#64748b] dark:text-[#6e7b91]" strokeWidth={1.5} />
                         <span>Suggested next steps</span>
                       </div>
-                      <ul className="space-y-1 text-xs text-[#4b5565] dark:text-[#a3a9b8] list-disc pl-4">
+                      <ul className="space-y-1 text-xs text-[#475569] dark:text-[#9aa5b8] list-disc pl-4">
                         {item.recommendations.map((rec, i) => (
                           <li key={i} className="leading-relaxed">
                             {rec}
@@ -388,7 +388,7 @@ export function AnalystPage() {
               {/* Standard Executive Answer */}
               {(item.executionStatus === 'succeeded' || item.executionStatus === 'clarification') && (
                 <div className="space-y-4">
-                  <p className="text-sm text-[#111827] dark:text-[#eef0f5] leading-relaxed">
+                  <p className="text-sm text-[#0f172a] dark:text-[#eef2f8] leading-relaxed">
                     {item.answer}
                   </p>
 
@@ -396,12 +396,12 @@ export function AnalystPage() {
                     (item.recommendations && item.recommendations.length > 0)) && (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                       {item.insights && item.insights.length > 0 && (
-                        <div className="p-4 rounded-lg bg-[#f5f7fa] dark:bg-[#0b0d14] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] space-y-2">
-                          <div className="flex items-center gap-2 text-xs font-medium text-[#111827] dark:text-[#eef0f5]">
+                        <div className="p-4 rounded-lg bg-[#f4f6f9] dark:bg-[#0b0e16] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] space-y-2">
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#0f172a] dark:text-[#eef2f8]">
                             <Lightbulb className="w-4 h-4 text-[#2563eb] dark:text-[#3b82f6]" strokeWidth={1.5} />
                             <span>Key findings</span>
                           </div>
-                          <ul className="space-y-1.5 text-xs text-[#4b5565] dark:text-[#a3a9b8] list-disc pl-4">
+                          <ul className="space-y-1.5 text-xs text-[#475569] dark:text-[#9aa5b8] list-disc pl-4">
                             {item.insights.map((ins, i) => (
                               <li key={i} className="leading-relaxed">
                                 {ins}
@@ -412,12 +412,12 @@ export function AnalystPage() {
                       )}
 
                       {item.recommendations && item.recommendations.length > 0 && (
-                        <div className="p-4 rounded-lg bg-[#f5f7fa] dark:bg-[#0b0d14] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] space-y-2">
-                          <div className="flex items-center gap-2 text-xs font-medium text-[#111827] dark:text-[#eef0f5]">
-                            <Target className="w-4 h-4 text-[#16a34a] dark:text-[#4cc38a]" strokeWidth={1.5} />
+                        <div className="p-4 rounded-lg bg-[#f4f6f9] dark:bg-[#0b0e16] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] space-y-2">
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#0f172a] dark:text-[#eef2f8]">
+                            <Target className="w-4 h-4 text-[#047857] dark:text-[#34d399]" strokeWidth={1.5} />
                             <span>Recommendations</span>
                           </div>
-                          <ul className="space-y-1.5 text-xs text-[#4b5565] dark:text-[#a3a9b8] list-disc pl-4">
+                          <ul className="space-y-1.5 text-xs text-[#475569] dark:text-[#9aa5b8] list-disc pl-4">
                             {item.recommendations.map((rec, i) => (
                               <li key={i} className="leading-relaxed">
                                 {rec}
@@ -460,7 +460,7 @@ export function AnalystPage() {
               )}
 
               {/* Actions Footer */}
-              <div className="pt-3 border-t border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] flex flex-wrap items-center justify-between gap-3">
+              <div className="pt-3 border-t border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {item.executionStatus === 'succeeded' && (
                     <>
@@ -472,7 +472,7 @@ export function AnalystPage() {
                       >
                         {savedReportIds[item.queryId] ? (
                           <>
-                            <Check className="w-4 h-4 text-[#16a34a] dark:text-[#4cc38a]" strokeWidth={1.5} />
+                            <Check className="w-4 h-4 text-[#047857] dark:text-[#34d399]" strokeWidth={1.5} />
                             <span>Saved</span>
                           </>
                         ) : (
@@ -540,8 +540,8 @@ export function AnalystPage() {
                     aria-label={`Mark query ${item.queryId} helpful`}
                     className={`p-1.5 rounded-md transition-colors duration-150 cursor-pointer ${
                       feedbackMap[item.queryId] === 'helpful'
-                        ? 'text-[#16a34a] bg-[#f0fdf4] dark:bg-[#4cc38a]/12 dark:text-[#4cc38a]'
-                        : 'text-[#6b7487] hover:text-[#111827] dark:text-[#7a8296] dark:hover:text-[#eef0f5] hover:bg-[#eceff4] dark:hover:bg-[#1a1e28]'
+                        ? 'text-[#047857] bg-[#f0fdf4] dark:bg-[#34d399]/12 dark:text-[#34d399]'
+                        : 'text-[#64748b] hover:text-[#0f172a] dark:text-[#6e7b91] dark:hover:text-[#eef2f8] hover:bg-[#ebeef4] dark:hover:bg-[#19202e]'
                     }`}
                   >
                     <ThumbsUp className="w-4 h-4" strokeWidth={1.5} />
@@ -552,8 +552,8 @@ export function AnalystPage() {
                     aria-label={`Mark query ${item.queryId} needs improvement`}
                     className={`p-1.5 rounded-md transition-colors duration-150 cursor-pointer ${
                       feedbackMap[item.queryId] === 'needs_improvement'
-                        ? 'text-[#dc2626] bg-[#fef2f2] dark:bg-[#e5484d]/12 dark:text-[#e5484d]'
-                        : 'text-[#6b7487] hover:text-[#111827] dark:text-[#7a8296] dark:hover:text-[#eef0f5] hover:bg-[#eceff4] dark:hover:bg-[#1a1e28]'
+                        ? 'text-[#dc2626] bg-[#fef2f2] dark:bg-[#f87171]/12 dark:text-[#f87171]'
+                        : 'text-[#64748b] hover:text-[#0f172a] dark:text-[#6e7b91] dark:hover:text-[#eef2f8] hover:bg-[#ebeef4] dark:hover:bg-[#19202e]'
                     }`}
                   >
                     <ThumbsDown className="w-4 h-4" strokeWidth={1.5} />
@@ -569,12 +569,12 @@ export function AnalystPage() {
           <div className="space-y-3">
             <div className="flex items-center gap-2 px-1">
               <Loader2 className="w-4 h-4 text-[#2563eb] dark:text-[#3b82f6] animate-spin shrink-0" strokeWidth={1.5} />
-              <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+              <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
                 {activeQuestion}
               </h2>
             </div>
             <Surface className="p-6 space-y-4">
-              <div className="flex items-center gap-2 text-xs text-[#4b5565] dark:text-[#a3a9b8]">
+              <div className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#9aa5b8]">
                 <span>Executing verification pipeline against PostgreSQL...</span>
               </div>
               <AgentPipelineTrace steps={liveSteps} isRunning defaultExpanded />
@@ -585,7 +585,7 @@ export function AnalystPage() {
         {error && (
           <div
             role="alert"
-            className="p-4 rounded-lg bg-[#fef2f2] dark:bg-[#e5484d]/10 border border-[#dc2626]/20 dark:border-[#e5484d]/25 text-xs text-[#dc2626] dark:text-[#e5484d] flex items-start gap-2.5"
+            className="p-4 rounded-lg bg-[#fef2f2] dark:bg-[#f87171]/10 border border-[#dc2626]/20 dark:border-[#f87171]/25 text-xs text-[#dc2626] dark:text-[#f87171] flex items-start gap-2.5"
           >
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
             <span>{error}</span>
@@ -597,7 +597,7 @@ export function AnalystPage() {
 
       {/* Sticky Query Input Console */}
       <div className="sticky bottom-4 z-20">
-        <Surface className="p-2 shadow-[0_8px_24px_rgba(0,0,0,0.06)] dark:shadow-none border border-[#111827]/[0.12] dark:border-[#eef0f5]/[0.12]">
+        <Surface className="p-2 shadow-[0_8px_24px_rgba(0,0,0,0.06)] dark:shadow-none border border-[#0f172a]/[0.12] dark:border-[#eef2f8]/[0.12]">
           <form onSubmit={handleSubmit} className="flex items-center gap-2">
             <label htmlFor="analyst-question-input" className="sr-only">
               Ask a natural language question about your PostgreSQL data
@@ -609,7 +609,7 @@ export function AnalystPage() {
               onChange={(e) => setInput(e.target.value)}
               disabled={isStreaming}
               placeholder={messages.length > 0 ? 'Ask a follow-up question' : 'Ask a question'}
-              className="flex-1 h-9 px-3 text-sm bg-transparent text-[#111827] dark:text-[#eef0f5] placeholder:text-[#6b7487] dark:placeholder:text-[#7a8296] focus:outline-none"
+              className="flex-1 h-9 px-3 text-sm bg-transparent text-[#0f172a] dark:text-[#eef2f8] placeholder:text-[#64748b] dark:placeholder:text-[#6e7b91] focus:outline-none"
             />
             <div className="hidden sm:flex items-center px-1">
               <Keycap>Enter</Keycap>

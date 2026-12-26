@@ -52,29 +52,29 @@ function RevenueChartTooltip({
   if (!active || !row) return null;
 
   return (
-    <div className="rounded-lg border border-[#111827]/[0.1] dark:border-[#eef0f5]/[0.12] bg-white/95 dark:bg-[#11141c]/95 backdrop-blur-sm px-3 py-2.5 text-xs text-[#111827] dark:text-[#eef0f5] shadow-[0_8px_24px_rgba(17,24,39,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)] min-w-[185px]">
-      <div className="font-mono text-[11px] text-[#6b7487] dark:text-[#a3a9b8] mb-2 pb-1.5 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
+    <div className="rounded-lg border border-[#0f172a]/[0.1] dark:border-[#eef2f8]/[0.12] bg-white/95 dark:bg-[#121722]/95 backdrop-blur-sm px-3 py-2.5 text-xs text-[#0f172a] dark:text-[#eef2f8] shadow-[0_8px_24px_rgba(17,24,39,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)] min-w-[185px]">
+      <div className="font-mono text-[11px] text-[#64748b] dark:text-[#9aa5b8] mb-2 pb-1.5 border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]">
         {String(label ?? row.month)}
       </div>
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#4b5565] dark:text-[#a3a9b8]">Revenue</span>
+          <span className="text-[#475569] dark:text-[#9aa5b8]">Revenue</span>
           <span className="font-mono tabular-nums font-medium">{formatCurrency(row.revenue)}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#4b5565] dark:text-[#a3a9b8]">Orders</span>
+          <span className="text-[#475569] dark:text-[#9aa5b8]">Orders</span>
           <span className="font-mono tabular-nums">{formatNumber(row.orders)}</span>
         </div>
         {typeof row.avg_order_value === 'number' && (
           <div className="flex items-center justify-between gap-4">
-            <span className="text-[#4b5565] dark:text-[#a3a9b8]">Avg order</span>
+            <span className="text-[#475569] dark:text-[#9aa5b8]">Avg order</span>
             <span className="font-mono tabular-nums">{formatCurrency(row.avg_order_value)}</span>
           </div>
         )}
         {typeof row.gross_profit === 'number' && (
           <div className="flex items-center justify-between gap-4">
-            <span className="text-[#4b5565] dark:text-[#a3a9b8]">Gross profit</span>
-            <span className="font-mono tabular-nums text-[#16a34a] dark:text-[#4cc38a]">
+            <span className="text-[#475569] dark:text-[#9aa5b8]">Gross profit</span>
+            <span className="font-mono tabular-nums text-[#047857] dark:text-[#34d399]">
               {formatCurrency(row.gross_profit)}
             </span>
           </div>
@@ -95,25 +95,25 @@ function RegionChartTooltip({
   if (!active || !row) return null;
 
   return (
-    <div className="rounded-lg border border-[#111827]/[0.1] dark:border-[#eef0f5]/[0.12] bg-white/95 dark:bg-[#11141c]/95 backdrop-blur-sm px-3 py-2.5 text-xs text-[#111827] dark:text-[#eef0f5] shadow-[0_8px_24px_rgba(17,24,39,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)] min-w-[190px]">
-      <div className="font-medium text-xs mb-2 pb-1.5 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
+    <div className="rounded-lg border border-[#0f172a]/[0.1] dark:border-[#eef2f8]/[0.12] bg-white/95 dark:bg-[#121722]/95 backdrop-blur-sm px-3 py-2.5 text-xs text-[#0f172a] dark:text-[#eef2f8] shadow-[0_8px_24px_rgba(17,24,39,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)] min-w-[190px]">
+      <div className="font-medium text-xs mb-2 pb-1.5 border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]">
         {row.region}
       </div>
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#4b5565] dark:text-[#a3a9b8]">Revenue</span>
+          <span className="text-[#475569] dark:text-[#9aa5b8]">Revenue</span>
           <span className="font-mono tabular-nums font-medium">{formatCurrency(row.revenue)}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#4b5565] dark:text-[#a3a9b8]">Avg order</span>
+          <span className="text-[#475569] dark:text-[#9aa5b8]">Avg order</span>
           <span className="font-mono tabular-nums">{formatCurrency(row.avg_order_value)}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#4b5565] dark:text-[#a3a9b8]">Orders</span>
+          <span className="text-[#475569] dark:text-[#9aa5b8]">Orders</span>
           <span className="font-mono tabular-nums">{formatNumber(row.orders)}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#4b5565] dark:text-[#a3a9b8]">Customers</span>
+          <span className="text-[#475569] dark:text-[#9aa5b8]">Customers</span>
           <span className="font-mono tabular-nums">{formatNumber(row.customers)}</span>
         </div>
       </div>
@@ -132,10 +132,10 @@ function CategoryChartTooltip({
   if (!active || !row) return null;
 
   return (
-    <div className="rounded-lg border border-[#111827]/[0.1] dark:border-[#eef0f5]/[0.12] bg-white/95 dark:bg-[#11141c]/95 backdrop-blur-sm px-3 py-2 text-xs text-[#111827] dark:text-[#eef0f5] shadow-[0_8px_24px_rgba(17,24,39,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+    <div className="rounded-lg border border-[#0f172a]/[0.1] dark:border-[#eef2f8]/[0.12] bg-white/95 dark:bg-[#121722]/95 backdrop-blur-sm px-3 py-2 text-xs text-[#0f172a] dark:text-[#eef2f8] shadow-[0_8px_24px_rgba(17,24,39,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
       <div className="font-medium mb-1">{row.category}</div>
       <div className="flex items-center justify-between gap-4 font-mono tabular-nums">
-        <span className="text-[#4b5565] dark:text-[#a3a9b8]">{formatNumber(row.units_sold)} units</span>
+        <span className="text-[#475569] dark:text-[#9aa5b8]">{formatNumber(row.units_sold)} units</span>
         <span className="font-medium">{formatCurrency(row.revenue)}</span>
       </div>
     </div>
@@ -287,18 +287,18 @@ export function DashboardsPage() {
   return (
     <div className="space-y-6 animate-enter">
       {/* Page Header & Filter Strip */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-medium text-[#111827] dark:text-[#eef0f5]">
+          <h1 className="text-2xl sm:text-3xl font-medium text-[#0f172a] dark:text-[#eef2f8]">
             Interactive dashboards
           </h1>
-          <p className="text-sm text-[#4b5565] dark:text-[#a3a9b8] mt-1">
+          <p className="text-sm text-[#475569] dark:text-[#9aa5b8] mt-1">
             Filter PostgreSQL revenue, product margins, and regional distribution
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs text-[#6b7487] dark:text-[#7a8296] mr-1">
+          <div className="flex items-center gap-1.5 text-xs text-[#64748b] dark:text-[#6e7b91] mr-1">
             <Filter className="w-4 h-4" strokeWidth={1.5} />
             <span className="hidden sm:inline">Filters</span>
           </div>
@@ -310,7 +310,7 @@ export function DashboardsPage() {
             id="dash-year"
             value={year}
             onChange={(e) => setYear(e.target.value as 'all' | '2026' | '2025')}
-            className="h-8 px-3 text-xs font-medium rounded-lg bg-white dark:bg-[#11141c] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] text-[#111827] dark:text-[#eef0f5] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 cursor-pointer transition-colors duration-150"
+            className="h-8 px-3 text-xs font-medium rounded-lg bg-white dark:bg-[#121722] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] text-[#0f172a] dark:text-[#eef2f8] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 cursor-pointer transition-colors duration-150"
           >
             <option value="all">All years</option>
             <option value="2026">2026</option>
@@ -324,7 +324,7 @@ export function DashboardsPage() {
             id="dash-region"
             value={region}
             onChange={(e) => setRegion(e.target.value)}
-            className="h-8 px-3 text-xs font-medium rounded-lg bg-white dark:bg-[#11141c] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] text-[#111827] dark:text-[#eef0f5] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 cursor-pointer transition-colors duration-150"
+            className="h-8 px-3 text-xs font-medium rounded-lg bg-white dark:bg-[#121722] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] text-[#0f172a] dark:text-[#eef2f8] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 cursor-pointer transition-colors duration-150"
           >
             {REGIONS.map((r) => (
               <option key={r} value={r}>
@@ -340,7 +340,7 @@ export function DashboardsPage() {
             id="dash-category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="h-8 px-3 text-xs font-medium rounded-lg bg-white dark:bg-[#11141c] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] text-[#111827] dark:text-[#eef0f5] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 cursor-pointer transition-colors duration-150"
+            className="h-8 px-3 text-xs font-medium rounded-lg bg-white dark:bg-[#121722] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] text-[#0f172a] dark:text-[#eef2f8] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 cursor-pointer transition-colors duration-150"
           >
             <option value="all">All categories</option>
             {categoriesList.map((c) => (
@@ -362,7 +362,7 @@ export function DashboardsPage() {
       {error && (
         <div
           role="alert"
-          className="p-4 rounded-xl bg-[#fef2f2] dark:bg-[#e5484d]/10 border border-[#dc2626]/20 dark:border-[#e5484d]/25 text-xs text-[#dc2626] dark:text-[#e5484d]"
+          className="p-4 rounded-xl bg-[#fef2f2] dark:bg-[#f87171]/10 border border-[#dc2626]/20 dark:border-[#f87171]/25 text-xs text-[#dc2626] dark:text-[#f87171]"
         >
           {error}
         </div>
@@ -384,49 +384,49 @@ export function DashboardsPage() {
         ) : (
           <>
             <Surface className="p-5 space-y-2">
-              <span className="text-xs text-[#6b7487] dark:text-[#7a8296] block">
+              <span className="text-xs text-[#64748b] dark:text-[#6e7b91] block">
                 Filtered revenue
               </span>
-              <div className="text-2xl font-medium font-mono tabular-nums text-[#111827] dark:text-[#eef0f5]">
+              <div className="text-2xl font-medium font-mono tabular-nums text-[#0f172a] dark:text-[#eef2f8]">
                 {formatCurrency(filteredSummary.totalRevenue)}
               </div>
-              <p className="text-xs font-mono text-[#6b7487] dark:text-[#7a8296] tabular-nums">
+              <p className="text-xs font-mono text-[#64748b] dark:text-[#6e7b91] tabular-nums">
                 {revenueSeries.length} monthly periods
               </p>
             </Surface>
 
             <Surface className="p-5 space-y-2">
-              <span className="text-xs text-[#6b7487] dark:text-[#7a8296] block">
+              <span className="text-xs text-[#64748b] dark:text-[#6e7b91] block">
                 Filtered orders
               </span>
-              <div className="text-2xl font-medium font-mono tabular-nums text-[#111827] dark:text-[#eef0f5]">
+              <div className="text-2xl font-medium font-mono tabular-nums text-[#0f172a] dark:text-[#eef2f8]">
                 {formatNumber(filteredSummary.totalOrders)}
               </div>
-              <p className="text-xs font-mono text-[#6b7487] dark:text-[#7a8296] tabular-nums">
+              <p className="text-xs font-mono text-[#64748b] dark:text-[#6e7b91] tabular-nums">
                 Avg {formatCurrency(filteredSummary.avgOrder)} / order
               </p>
             </Surface>
 
             <Surface className="p-5 space-y-2">
-              <span className="text-xs text-[#6b7487] dark:text-[#7a8296] block">
+              <span className="text-xs text-[#64748b] dark:text-[#6e7b91] block">
                 Catalog gross profit
               </span>
-              <div className="text-2xl font-medium font-mono tabular-nums text-[#111827] dark:text-[#eef0f5]">
+              <div className="text-2xl font-medium font-mono tabular-nums text-[#0f172a] dark:text-[#eef2f8]">
                 {formatCurrency(filteredSummary.totalProfit)}
               </div>
-              <p className="text-xs font-mono text-[#6b7487] dark:text-[#7a8296] tabular-nums">
+              <p className="text-xs font-mono text-[#64748b] dark:text-[#6e7b91] tabular-nums">
                 {formatNumber(filteredSummary.totalUnits)} units sold
               </p>
             </Surface>
 
             <Surface className="p-5 space-y-2">
-              <span className="text-xs text-[#6b7487] dark:text-[#7a8296] block">
+              <span className="text-xs text-[#64748b] dark:text-[#6e7b91] block">
                 Blended gross margin
               </span>
-              <div className="text-2xl font-medium font-mono tabular-nums text-[#16a34a] dark:text-[#4cc38a]">
+              <div className="text-2xl font-medium font-mono tabular-nums text-[#047857] dark:text-[#34d399]">
                 {filteredSummary.blendedMarginPct.toFixed(1)}%
               </div>
-              <p className="text-xs font-mono text-[#6b7487] dark:text-[#7a8296] tabular-nums">
+              <p className="text-xs font-mono text-[#64748b] dark:text-[#6e7b91] tabular-nums">
                 Across {products.length} active SKUs
               </p>
             </Surface>
@@ -436,27 +436,27 @@ export function DashboardsPage() {
 
       {/* Row 1: Revenue Trajectory + Category Mix Allocation */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 stagger-2">
-        <Surface className="xl:col-span-8 p-6 flex flex-col justify-between">
+        <Surface variant="elevated" className="xl:col-span-8 p-6 flex flex-col justify-between">
           <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
             <div>
               <div className="flex items-center gap-3">
-                <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+                <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
                   Revenue trajectory
                 </h2>
                 {revenueSeries.length > 0 && (
-                  <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono tabular-nums bg-[#eceff4] dark:bg-[#1a1e28] text-[#4b5565] dark:text-[#a3a9b8]">
+                  <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono tabular-nums bg-[#ebeef4] dark:bg-[#19202e] text-[#475569] dark:text-[#9aa5b8]">
                     Peak {revenueStats.peakLabel}: {formatRevenueAxis(revenueStats.peakVal)}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5 font-mono">
+              <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-0.5 font-mono">
                 {year === 'all' ? 'All periods' : year} · {region === 'all' ? 'All regions' : region} ·{' '}
                 {category === 'all' ? 'All categories' : category}
               </p>
             </div>
 
             <div
-              className="inline-flex items-center p-0.5 rounded-lg bg-[#eceff4] dark:bg-[#1a1e28] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]"
+              className="inline-flex items-center p-0.5 rounded-lg bg-[#ebeef4] dark:bg-[#19202e] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]"
               role="tablist"
               aria-label="Dashboard chart metric"
             >
@@ -469,8 +469,8 @@ export function DashboardsPage() {
                   onClick={() => setRevenueMetric(opt.id)}
                   className={`h-6 px-2.5 text-[11px] font-medium rounded-md transition-colors duration-150 whitespace-nowrap cursor-pointer ${
                     revenueMetric === opt.id
-                      ? 'bg-white dark:bg-[#11141c] text-[#111827] dark:text-[#eef0f5] shadow-[0_1px_2px_rgba(17,24,39,0.05)] dark:shadow-none'
-                      : 'text-[#6b7487] hover:text-[#111827] dark:text-[#7a8296] dark:hover:text-[#eef0f5]'
+                      ? 'bg-white dark:bg-[#121722] text-[#0f172a] dark:text-[#eef2f8] shadow-[0_1px_2px_rgba(17,24,39,0.05)] dark:shadow-none'
+                      : 'text-[#64748b] hover:text-[#0f172a] dark:text-[#6e7b91] dark:hover:text-[#eef2f8]'
                   }`}
                 >
                   {opt.label}
@@ -482,7 +482,7 @@ export function DashboardsPage() {
           {loading ? (
             <Skeleton className="h-80 w-full" />
           ) : revenueSeries.length === 0 ? (
-            <div className="h-80 w-full flex items-center justify-center text-xs text-[#6b7487] dark:text-[#7a8296]">
+            <div className="h-80 w-full flex items-center justify-center text-xs text-[#64748b] dark:text-[#6e7b91]">
               No revenue data for the selected filters
             </div>
           ) : (
@@ -498,20 +498,20 @@ export function DashboardsPage() {
                   <CartesianGrid
                     strokeDasharray="3 3"
                     stroke="currentColor"
-                    className="text-[#111827]/[0.08] dark:text-[#eef0f5]/[0.08]"
+                    className="text-[#0f172a]/[0.08] dark:text-[#eef2f8]/[0.08]"
                     vertical={false}
                   />
                   <XAxis
                     dataKey="month"
                     tick={{ fontSize: 11, fill: 'currentColor' }}
-                    className="text-[#6b7487] dark:text-[#7a8296] font-mono"
+                    className="text-[#64748b] dark:text-[#6e7b91] font-mono"
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     tickFormatter={(v) => formatRevenueAxis(Number(v), true)}
                     tick={{ fontSize: 11, fill: 'currentColor' }}
-                    className="text-[#6b7487] dark:text-[#7a8296] font-mono"
+                    className="text-[#64748b] dark:text-[#6e7b91] font-mono"
                     axisLine={false}
                     tickLine={false}
                     width={58}
@@ -522,7 +522,7 @@ export function DashboardsPage() {
                       y={revenueStats.avg}
                       stroke="currentColor"
                       strokeDasharray="4 4"
-                      className="text-[#6b7487]/45 dark:text-[#7a8296]/45"
+                      className="text-[#64748b]/45 dark:text-[#6e7b91]/45"
                     />
                   )}
                   <Area
@@ -545,10 +545,10 @@ export function DashboardsPage() {
         <Surface className="xl:col-span-4 p-6 flex flex-col justify-between">
           <div>
             <div className="mb-4">
-              <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+              <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
                 Category mix
               </h2>
-              <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5">
+              <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-0.5">
                 Share by product line
               </p>
             </div>
@@ -556,7 +556,7 @@ export function DashboardsPage() {
             {loading ? (
               <Skeleton className="h-80 w-full" />
             ) : categoryBreakdown.length === 0 ? (
-              <div className="h-80 w-full flex items-center justify-center text-xs text-[#6b7487] dark:text-[#7a8296]">
+              <div className="h-80 w-full flex items-center justify-center text-xs text-[#64748b] dark:text-[#6e7b91]">
                 No category data for the selected filters
               </div>
             ) : (
@@ -588,14 +588,14 @@ export function DashboardsPage() {
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-[11px] text-[#6b7487] dark:text-[#7a8296]">Total</span>
-                    <span className="text-xs font-mono tabular-nums font-medium text-[#111827] dark:text-[#eef0f5]">
+                    <span className="text-[11px] text-[#64748b] dark:text-[#6e7b91]">Total</span>
+                    <span className="text-xs font-mono tabular-nums font-medium text-[#0f172a] dark:text-[#eef2f8]">
                       {formatCurrency(categoryTotalRevenue, true)}
                     </span>
                   </div>
                 </div>
 
-                <div className="space-y-2.5 pt-2 border-t border-[#111827]/[0.06] dark:border-[#eef0f5]/[0.06]">
+                <div className="space-y-2.5 pt-2 border-t border-[#0f172a]/[0.06] dark:border-[#eef2f8]/[0.06]">
                   {categoryBreakdown.map((c, idx) => {
                     const share = ((Number(c.revenue) || 0) / categoryTotalRevenue) * 100;
                     return (
@@ -605,15 +605,15 @@ export function DashboardsPage() {
                             className="w-2 h-2 rounded-full shrink-0"
                             style={{ backgroundColor: CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length] }}
                           />
-                          <span className="truncate text-[#111827] dark:text-[#eef0f5]">
+                          <span className="truncate text-[#0f172a] dark:text-[#eef2f8]">
                             {c.category}
                           </span>
                         </div>
                         <div className="flex items-center gap-3 font-mono tabular-nums shrink-0">
-                          <span className="text-[#6b7487] dark:text-[#7a8296] w-10 text-right">
+                          <span className="text-[#64748b] dark:text-[#6e7b91] w-10 text-right">
                             {share.toFixed(0)}%
                           </span>
-                          <span className="font-medium text-[#111827] dark:text-[#eef0f5] w-16 text-right">
+                          <span className="font-medium text-[#0f172a] dark:text-[#eef2f8] w-16 text-right">
                             {formatCurrency(c.revenue, true)}
                           </span>
                         </div>
@@ -628,19 +628,19 @@ export function DashboardsPage() {
       </div>
 
       {/* Row 2: Regional Bar Comparison (Clean Single-Scale Switcher) */}
-      <Surface className="p-6 stagger-3">
+      <Surface variant="elevated" className="p-6 stagger-3">
         <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
           <div>
-            <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+            <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
               Regional performance comparison
             </h2>
-            <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5">
+            <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-0.5">
               Compare territory revenue, average order value, and order volume cleanly on matching scales
             </p>
           </div>
 
           <div
-            className="inline-flex items-center p-0.5 rounded-lg bg-[#eceff4] dark:bg-[#1a1e28] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]"
+            className="inline-flex items-center p-0.5 rounded-lg bg-[#ebeef4] dark:bg-[#19202e] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]"
             role="tablist"
             aria-label="Regional metric comparison"
           >
@@ -659,8 +659,8 @@ export function DashboardsPage() {
                 onClick={() => setRegionMetric(opt.id)}
                 className={`h-6 px-2.5 text-[11px] font-medium rounded-md transition-colors duration-150 whitespace-nowrap cursor-pointer ${
                   regionMetric === opt.id
-                    ? 'bg-white dark:bg-[#11141c] text-[#111827] dark:text-[#eef0f5] shadow-[0_1px_2px_rgba(17,24,39,0.05)] dark:shadow-none'
-                    : 'text-[#6b7487] hover:text-[#111827] dark:text-[#7a8296] dark:hover:text-[#eef0f5]'
+                    ? 'bg-white dark:bg-[#121722] text-[#0f172a] dark:text-[#eef2f8] shadow-[0_1px_2px_rgba(17,24,39,0.05)] dark:shadow-none'
+                    : 'text-[#64748b] hover:text-[#0f172a] dark:text-[#6e7b91] dark:hover:text-[#eef2f8]'
                 }`}
               >
                 {opt.label}
@@ -672,7 +672,7 @@ export function DashboardsPage() {
         {loading ? (
           <Skeleton className="h-64 w-full" />
         ) : regionsData.length === 0 ? (
-          <div className="h-64 w-full flex items-center justify-center text-xs text-[#6b7487] dark:text-[#7a8296]">
+          <div className="h-64 w-full flex items-center justify-center text-xs text-[#64748b] dark:text-[#6e7b91]">
             No regional comparison data for the selected filters
           </div>
         ) : (
@@ -682,20 +682,20 @@ export function DashboardsPage() {
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke="currentColor"
-                  className="text-[#111827]/[0.08] dark:text-[#eef0f5]/[0.08]"
+                  className="text-[#0f172a]/[0.08] dark:text-[#eef2f8]/[0.08]"
                   vertical={false}
                 />
                 <XAxis
                   dataKey="region"
                   tick={{ fontSize: 11, fill: 'currentColor' }}
-                  className="text-[#6b7487] dark:text-[#7a8296] font-mono"
+                  className="text-[#64748b] dark:text-[#6e7b91] font-mono"
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
                   tickFormatter={(v) => formatRegionAxis(Number(v), true)}
                   tick={{ fontSize: 11, fill: 'currentColor' }}
-                  className="text-[#6b7487] dark:text-[#7a8296] font-mono"
+                  className="text-[#64748b] dark:text-[#6e7b91] font-mono"
                   axisLine={false}
                   tickLine={false}
                   width={58}
@@ -706,7 +706,7 @@ export function DashboardsPage() {
                     y={regionAverage}
                     stroke="currentColor"
                     strokeDasharray="4 4"
-                    className="text-[#6b7487]/45 dark:text-[#7a8296]/45"
+                    className="text-[#64748b]/45 dark:text-[#6e7b91]/45"
                   />
                 )}
                 <Bar
@@ -741,10 +741,10 @@ export function DashboardsPage() {
       <Surface className="p-6 stagger-4">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+            <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
               Product profitability and stock
             </h2>
-            <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5 font-mono tabular-nums">
+            <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-0.5 font-mono tabular-nums">
               {products.length} products matching criteria
             </p>
           </div>
@@ -757,7 +757,7 @@ export function DashboardsPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] text-xs font-mono text-[#6b7487] dark:text-[#7a8296]">
+              <tr className="border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] text-xs font-mono text-[#64748b] dark:text-[#6e7b91]">
                 <th className="py-2 pr-4 font-normal">Product</th>
                 <th className="py-2 px-3 font-normal">Category</th>
                 <th className="py-2 px-3 text-right font-normal">Unit price</th>
@@ -768,10 +768,10 @@ export function DashboardsPage() {
                 <th className="py-2 pl-3 text-right font-normal">Stock</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#111827]/[0.06] dark:divide-[#eef0f5]/[0.06] text-xs">
+            <tbody className="divide-y divide-[#0f172a]/[0.06] dark:divide-[#eef2f8]/[0.06] text-xs">
               {products.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-xs text-[#6b7487] dark:text-[#7a8296]">
+                  <td colSpan={8} className="py-8 text-center text-xs text-[#64748b] dark:text-[#6e7b91]">
                     No products match the selected filters
                   </td>
                 </tr>
@@ -782,35 +782,35 @@ export function DashboardsPage() {
                   return (
                     <tr
                       key={p.product_id}
-                      className="hover:bg-[#eceff4]/60 dark:hover:bg-[#1a1e28]/60 transition-colors duration-150"
+                      className="hover:bg-[#ebeef4]/60 dark:hover:bg-[#19202e]/60 transition-colors duration-150"
                     >
-                      <td className="py-3 pr-4 font-medium text-[#111827] dark:text-[#eef0f5] whitespace-nowrap">
+                      <td className="py-3 pr-4 font-medium text-[#0f172a] dark:text-[#eef2f8] whitespace-nowrap">
                         {p.product_name}
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
                         <Badge variant="neutral">{p.category}</Badge>
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#4b5565] dark:text-[#a3a9b8]">
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#475569] dark:text-[#9aa5b8]">
                         {formatCurrency(p.unit_price)}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#4b5565] dark:text-[#a3a9b8]">
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#475569] dark:text-[#9aa5b8]">
                         {formatNumber(p.units_sold)}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums font-medium text-[#111827] dark:text-[#eef0f5]">
+                      <td className="py-3 px-3 text-right font-mono tabular-nums font-medium text-[#0f172a] dark:text-[#eef2f8]">
                         {formatCurrency(p.revenue)}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#4b5565] dark:text-[#a3a9b8]">
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#475569] dark:text-[#9aa5b8]">
                         {formatCurrency(p.gross_profit)}
                       </td>
                       <td className="py-3 px-3 text-right font-mono tabular-nums">
                         <span className="inline-flex items-center gap-2 justify-end">
-                          <span className="hidden sm:inline-block w-12 h-1 rounded-full bg-[#eceff4] dark:bg-[#1a1e28] overflow-hidden">
+                          <span className="hidden sm:inline-block w-12 h-1 rounded-full bg-[#ebeef4] dark:bg-[#19202e] overflow-hidden">
                             <span
-                              className="block h-full rounded-full bg-[#16a34a] dark:bg-[#4cc38a]"
+                              className="block h-full rounded-full bg-[#047857] dark:bg-[#34d399]"
                               style={{ width: `${Math.max(8, Math.min(100, marginVal))}%` }}
                             />
                           </span>
-                          <span className="text-[#16a34a] dark:text-[#4cc38a] w-11 text-right">
+                          <span className="text-[#047857] dark:text-[#34d399] w-11 text-right">
                             {marginVal.toFixed(1)}%
                           </span>
                         </span>
@@ -820,7 +820,7 @@ export function DashboardsPage() {
                           className={`inline-flex items-center gap-1.5 justify-end ${
                             lowStock
                               ? 'text-[#b45309] dark:text-[#fbbf24]'
-                              : 'text-[#4b5565] dark:text-[#a3a9b8]'
+                              : 'text-[#475569] dark:text-[#9aa5b8]'
                           }`}
                         >
                           {lowStock && (

@@ -17,7 +17,7 @@ function WorkspaceRouter() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f5f7fa] dark:bg-[#0b0d14] text-[#4b5565] dark:text-[#a3a9b8] text-sm">
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f9] dark:bg-[#0b0e16] text-[#475569] dark:text-[#9aa5b8] text-sm">
         Loading workspace
       </div>
     );
