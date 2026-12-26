@@ -1,17 +1,57 @@
-import React, { useState } from 'react';
-import { ArrowRight, Lock, Mail, Terminal, User } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Terminal,
+  User,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { Button, Surface } from '../ui/Primitives';
+import { useTheme } from '../../context/ThemeContext';
+import { Badge, Button, Surface } from '../ui/Primitives';
 import { BrandMark } from '../layout/AppShell';
+
+const SPECIMEN_REGIONS = [
+  { name: 'North America', pct: 100, val: '$412k' },
+  { name: 'Europe', pct: 74, val: '$305k' },
+  { name: 'Asia Pacific', pct: 58, val: '$239k' },
+  { name: 'Latin America', pct: 39, val: '$161k' },
+  { name: 'Middle East & Africa', pct: 26, val: '$106k' },
+];
 
 export function AuthScreen() {
   const { login, register, loginDemo, demoEnabled } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const passwordStrength = useMemo(() => {
+    if (!password) return { score: 0, label: 'Minimum 8 characters' };
+    let score = 0;
+    if (password.length >= 8) score++;
+    if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score++;
+    if (/\d/.test(password) || /[^a-zA-Z0-9]/.test(password)) score++;
+    const label =
+      password.length < 8
+        ? `${8 - password.length} more characters required`
+        : score >= 3
+          ? 'Strong password'
+          : score === 2
+            ? 'Good password'
+            : 'Meets minimum length';
+    return { score, label };
+  }, [password]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,179 +76,346 @@ export function AuthScreen() {
     setSubmitting(true);
     try {
       await loginDemo();
-    } catch {
-      setError('Unable to start demo analyst session.');
+    } catch (err: unknown) {
+      const axiosMsg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setError(axiosMsg || 'Unable to start demo analyst session.');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f5f7fa] dark:bg-[#0b0d14] p-6">
-      <div className="w-full max-w-sm space-y-6 animate-enter">
-        <div className="text-center space-y-2">
-          <div className="inline-flex justify-center">
-            <BrandMark />
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#f4f6f9] dark:bg-[#0b0e16] text-[#0f172a] dark:text-[#eef2f8]">
+      {/* Left Architectural Showcase Column */}
+      <aside className="hidden lg:flex lg:col-span-6 flex-col justify-between bg-[#07090e] text-[#eef2f8] p-10 xl:p-14 border-r border-[#eef2f8]/[0.08] bg-architectural-grid">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-[#eef2f8] text-[#07090e] flex items-center justify-center shrink-0">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                <rect x="1.75" y="7.5" width="2.5" height="4.5" rx="0.75" fill="currentColor" opacity="0.55" />
+                <rect x="5.75" y="4.5" width="2.5" height="7.5" rx="0.75" fill="currentColor" opacity="0.8" />
+                <rect x="9.75" y="2" width="2.5" height="10" rx="0.75" fill="#3b82f6" />
+              </svg>
+            </div>
+            <span className="text-base font-medium tracking-tight">IntelliBI</span>
           </div>
-          <h1 className="text-2xl font-medium text-[#111827] dark:text-[#eef0f5]">IntelliBI</h1>
-          <p className="text-sm text-[#4b5565] dark:text-[#a3a9b8]">
-            PostgreSQL analytics workstation
-          </p>
+
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono bg-[#121722] border border-[#eef2f8]/[0.08] text-[#9aa5b8]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#34d399]" />
+            <span>Read-only SQL AST</span>
+          </span>
         </div>
 
-        <Surface className="p-6 space-y-5">
-          {/* Segmented Mode Selector */}
-          <div
-            className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#eceff4] dark:bg-[#1a1e28] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]"
-            role="tablist"
-            aria-label="Authentication mode"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'login'}
-              onClick={() => {
-                setMode('login');
-                setError(null);
-              }}
-              className={`h-8 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer ${
-                mode === 'login'
-                  ? 'bg-white dark:bg-[#11141c] text-[#111827] dark:text-[#eef0f5] shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-none'
-                  : 'text-[#6b7487] dark:text-[#7a8296] hover:text-[#111827] dark:hover:text-[#eef0f5]'
-              }`}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'register'}
-              onClick={() => {
-                setMode('register');
-                setError(null);
-              }}
-              className={`h-8 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer ${
-                mode === 'register'
-                  ? 'bg-white dark:bg-[#11141c] text-[#111827] dark:text-[#eef0f5] shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-none'
-                  : 'text-[#6b7487] dark:text-[#7a8296] hover:text-[#111827] dark:hover:text-[#eef0f5]'
-              }`}
-            >
-              Create account
-            </button>
+        <div className="space-y-8 max-w-lg my-auto py-8">
+          <div className="space-y-3">
+            <h2 className="text-3xl xl:text-4xl font-medium tracking-[-0.025em] leading-[1.15] text-[#eef2f8]">
+              Ask your PostgreSQL database anything in plain English
+            </h2>
+            <p className="text-sm text-[#9aa5b8] leading-relaxed">
+              Questions compile through a 9-node verification graph with schema inspection, AST validation, isolated read-only execution, and deterministic chart selection.
+            </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === 'register' && (
+          {/* Coded Product Specimen Card */}
+          <div className="rounded-xl bg-[#121722] border border-[#eef2f8]/[0.1] shadow-[0_16px_40px_-16px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-2.5 bg-[#0b0e16] border-b border-[#eef2f8]/[0.08] text-xs font-mono">
+              <div className="flex items-center gap-2 text-[#9aa5b8]">
+                <Terminal className="w-3.5 h-3.5 text-[#3b82f6]" strokeWidth={1.5} />
+                <span className="text-[#eef2f8]">analytics_reader</span>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-[#34d399]">
+                <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <span>AST verified</span>
+              </span>
+            </div>
+
+            <div className="p-4 space-y-4">
+              <pre className="text-[11px] leading-relaxed font-mono text-[#9aa5b8] overflow-x-auto">
+                <code>{`SELECT c.region, ROUND(SUM(o.total_amount), 2) AS revenue
+FROM orders o JOIN customers c ON o.customer_id = c.customer_id
+WHERE o.order_status <> 'Cancelled'
+GROUP BY c.region ORDER BY revenue DESC LIMIT 5`}</code>
+              </pre>
+
+              <div className="pt-3 border-t border-[#eef2f8]/[0.08] space-y-2.5">
+                {SPECIMEN_REGIONS.map((reg, idx) => (
+                  <div key={reg.name} className="flex items-center gap-3 text-xs">
+                    <span className="w-32 truncate text-[#9aa5b8]">{reg.name}</span>
+                    <div className="flex-1 h-1.5 rounded-full bg-[#19202e] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${idx === 0 ? 'bg-[#3b82f6]' : 'bg-[#64748b]'}`}
+                        style={{ width: `${reg.pct}%` }}
+                      />
+                    </div>
+                    <span className="w-12 text-right font-mono tabular-nums text-[#eef2f8]">
+                      {reg.val}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between text-xs font-mono text-[#6e7b91]">
+          <span>9-Node StateGraph</span>
+          <span>Embedded PostgreSQL · Rollback Guard</span>
+        </div>
+      </aside>
+
+      {/* Right Authentication Form Column */}
+      <main className="lg:col-span-6 flex flex-col justify-between p-6 sm:p-10">
+        <div className="flex items-center justify-between">
+          <div className="flex lg:hidden items-center gap-2.5">
+            <BrandMark />
+            <span className="text-base font-medium tracking-tight">IntelliBI</span>
+          </div>
+          <div className="hidden lg:block" />
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            className="h-8 px-3 inline-flex items-center gap-2 rounded-lg border border-[#0f172a]/[0.09] dark:border-[#eef2f8]/[0.09] bg-white dark:bg-[#121722] text-xs font-medium text-[#475569] dark:text-[#9aa5b8] hover:text-[#0f172a] dark:hover:text-[#eef2f8] hover:bg-[#ebeef4] dark:hover:bg-[#19202e] transition-colors duration-150 cursor-pointer"
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <span>Light</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <span>Dark</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        <div className="w-full max-w-md mx-auto my-auto py-8 space-y-6 animate-enter">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <Badge variant="blue" dot>
+                PostgreSQL Workstation
+              </Badge>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-medium text-[#0f172a] dark:text-[#eef2f8] pt-1">
+              {mode === 'login' ? 'Sign in to IntelliBI' : 'Create analyst account'}
+            </h1>
+            <p className="text-sm text-[#475569] dark:text-[#9aa5b8]">
+              {mode === 'login'
+                ? 'Enter your workspace credentials to access live analytics'
+                : 'Provision a dedicated account with isolated query history and reports'}
+            </p>
+          </div>
+
+          <Surface variant="elevated" className="p-6 sm:p-7 space-y-5">
+            {/* Segmented Mode Selector */}
+            <div
+              className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#ebeef4] dark:bg-[#19202e] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]"
+              role="tablist"
+              aria-label="Authentication mode"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'login'}
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                }}
+                className={`h-8 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer ${
+                  mode === 'login'
+                    ? 'bg-white dark:bg-[#121722] text-[#0f172a] dark:text-[#eef2f8] shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:shadow-none'
+                    : 'text-[#64748b] dark:text-[#6e7b91] hover:text-[#0f172a] dark:hover:text-[#eef2f8]'
+                }`}
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'register'}
+                onClick={() => {
+                  setMode('register');
+                  setError(null);
+                }}
+                className={`h-8 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer ${
+                  mode === 'register'
+                    ? 'bg-white dark:bg-[#121722] text-[#0f172a] dark:text-[#eef2f8] shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:shadow-none'
+                    : 'text-[#64748b] dark:text-[#6e7b91] hover:text-[#0f172a] dark:hover:text-[#eef2f8]'
+                }`}
+              >
+                Create account
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {mode === 'register' && (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="auth-name"
+                    className="block text-xs font-medium text-[#475569] dark:text-[#9aa5b8]"
+                  >
+                    Full name
+                  </label>
+                  <div className="relative">
+                    <User
+                      className="w-4 h-4 text-[#64748b] dark:text-[#6e7b91] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      strokeWidth={1.5}
+                    />
+                    <input
+                      id="auth-name"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Jordan Patel"
+                      className="w-full h-10 pl-9 pr-3 text-sm rounded-lg bg-[#f4f6f9] dark:bg-[#0b0e16] border border-[#0f172a]/[0.1] dark:border-[#eef2f8]/[0.1] text-[#0f172a] dark:text-[#eef2f8] placeholder:text-[#64748b] dark:placeholder:text-[#6e7b91] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 dark:focus:ring-[#3b82f6]/40 transition-colors duration-150"
+                    />
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <label
-                  htmlFor="auth-name"
-                  className="block text-xs font-medium text-[#4b5565] dark:text-[#a3a9b8]"
+                  htmlFor="auth-email"
+                  className="block text-xs font-medium text-[#475569] dark:text-[#9aa5b8]"
                 >
-                  Full name
+                  Work email
                 </label>
                 <div className="relative">
-                  <User
-                    className="w-4 h-4 text-[#6b7487] dark:text-[#7a8296] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  <Mail
+                    className="w-4 h-4 text-[#64748b] dark:text-[#6e7b91] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                     strokeWidth={1.5}
                   />
                   <input
-                    id="auth-name"
-                    type="text"
+                    id="auth-email"
+                    type="email"
                     required
-                    minLength={2}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Jordan Patel"
-                    className="w-full h-9 pl-9 pr-3 text-sm rounded-lg bg-[#f5f7fa] dark:bg-[#0b0d14] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] text-[#111827] dark:text-[#eef0f5] placeholder:text-[#6b7487] dark:placeholder:text-[#7a8296] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 dark:focus:ring-[#3b82f6]/40 transition-colors duration-150"
+                    maxLength={150}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="analyst@company.com"
+                    className="w-full h-10 pl-9 pr-3 text-sm rounded-lg bg-[#f4f6f9] dark:bg-[#0b0e16] border border-[#0f172a]/[0.1] dark:border-[#eef2f8]/[0.1] text-[#0f172a] dark:text-[#eef2f8] placeholder:text-[#64748b] dark:placeholder:text-[#6e7b91] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 dark:focus:ring-[#3b82f6]/40 transition-colors duration-150 font-mono"
                   />
                 </div>
               </div>
-            )}
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="auth-email"
-                className="block text-xs font-medium text-[#4b5565] dark:text-[#a3a9b8]"
-              >
-                Work email
-              </label>
-              <div className="relative">
-                <Mail
-                  className="w-4 h-4 text-[#6b7487] dark:text-[#7a8296] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  strokeWidth={1.5}
-                />
-                <input
-                  id="auth-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="demo@intellibi.ai"
-                  className="w-full h-9 pl-9 pr-3 text-sm rounded-lg bg-[#f5f7fa] dark:bg-[#0b0d14] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] text-[#111827] dark:text-[#eef0f5] placeholder:text-[#6b7487] dark:placeholder:text-[#7a8296] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 dark:focus:ring-[#3b82f6]/40 transition-colors duration-150 font-mono"
-                />
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="auth-password"
+                  className="block text-xs font-medium text-[#475569] dark:text-[#9aa5b8]"
+                >
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock
+                    className="w-4 h-4 text-[#64748b] dark:text-[#6e7b91] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    strokeWidth={1.5}
+                  />
+                  <input
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={mode === 'register' ? 8 : 1}
+                    maxLength={128}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={mode === 'register' ? 'Minimum 8 characters' : 'Password'}
+                    className="w-full h-10 pl-9 pr-10 text-sm rounded-lg bg-[#f4f6f9] dark:bg-[#0b0e16] border border-[#0f172a]/[0.1] dark:border-[#eef2f8]/[0.1] text-[#0f172a] dark:text-[#eef2f8] placeholder:text-[#64748b] dark:placeholder:text-[#6e7b91] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 dark:focus:ring-[#3b82f6]/40 transition-colors duration-150"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-[#64748b] hover:text-[#0f172a] dark:text-[#6e7b91] dark:hover:text-[#eef2f8] transition-colors duration-150 cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" strokeWidth={1.5} />
+                    ) : (
+                      <Eye className="w-4 h-4" strokeWidth={1.5} />
+                    )}
+                  </button>
+                </div>
+
+                {mode === 'register' && (
+                  <div className="pt-1 space-y-1.5">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[1, 2, 3].map((step) => (
+                        <div
+                          key={step}
+                          className={`h-1 rounded-full transition-colors duration-200 ${
+                            passwordStrength.score >= step
+                              ? passwordStrength.score === 3
+                                ? 'bg-[#047857] dark:bg-[#34d399]'
+                                : 'bg-[#2563eb] dark:bg-[#3b82f6]'
+                              : 'bg-[#ebeef4] dark:bg-[#19202e]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-mono text-[#64748b] dark:text-[#6e7b91]">
+                      <span>{passwordStrength.label}</span>
+                      {password.length >= 8 && (
+                        <span className="inline-flex items-center gap-1 text-[#047857] dark:text-[#34d399]">
+                          <Check className="w-3 h-3" strokeWidth={2} />
+                          <span>8+ chars</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="auth-password"
-                className="block text-xs font-medium text-[#4b5565] dark:text-[#a3a9b8]"
-              >
-                Password
-              </label>
-              <div className="relative">
-                <Lock
-                  className="w-4 h-4 text-[#6b7487] dark:text-[#7a8296] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  strokeWidth={1.5}
-                />
-                <input
-                  id="auth-password"
-                  type="password"
-                  required
-                  minLength={mode === 'register' ? 8 : 1}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'register' ? 'Minimum 8 characters' : 'Password'}
-                  className="w-full h-9 pl-9 pr-3 text-sm rounded-lg bg-[#f5f7fa] dark:bg-[#0b0d14] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] text-[#111827] dark:text-[#eef0f5] placeholder:text-[#6b7487] dark:placeholder:text-[#7a8296] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 dark:focus:ring-[#3b82f6]/40 transition-colors duration-150"
-                />
-              </div>
-            </div>
+              {error && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-lg bg-[#fef2f2] dark:bg-[#e5484d]/10 border border-[#dc2626]/20 dark:border-[#e5484d]/25 text-xs text-[#dc2626] dark:text-[#f87171]"
+                >
+                  {error}
+                </div>
+              )}
 
-            {error && (
-              <div
-                role="alert"
-                className="p-3 rounded-lg bg-[#fef2f2] dark:bg-[#e5484d]/10 border border-[#dc2626]/20 dark:border-[#e5484d]/25 text-xs text-[#dc2626] dark:text-[#e5484d]"
-              >
-                {error}
-              </div>
-            )}
-
-            <Button type="submit" variant="primary" size="md" className="w-full" disabled={submitting}>
-              <span>{submitting ? 'Authenticating...' : mode === 'login' ? 'Sign in' : 'Create account'}</span>
-              <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
-            </Button>
-          </form>
-
-          {demoEnabled && (
-            <div className="pt-4 border-t border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] space-y-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="w-full"
-                onClick={handleDemo}
-                disabled={submitting}
-              >
-                <Terminal className="w-4 h-4 text-[#6b7487] dark:text-[#7a8296]" strokeWidth={1.5} />
-                <span>Open demo workspace</span>
+              <Button type="submit" variant="accent" size="lg" className="w-full" disabled={submitting}>
+                <span>
+                  {submitting
+                    ? 'Authenticating...'
+                    : mode === 'login'
+                      ? 'Sign in'
+                      : 'Create account'}
+                </span>
+                <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
               </Button>
-              <p className="text-[11px] text-center text-[#6b7487] dark:text-[#7a8296] font-mono">
-                demo@intellibi.ai · DemoPass123!
-              </p>
-            </div>
-          )}
-        </Surface>
-      </div>
+            </form>
+
+            {demoEnabled && (
+              <div className="pt-4 border-t border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] space-y-2.5">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="w-full"
+                  onClick={handleDemo}
+                  disabled={submitting}
+                >
+                  <Terminal className="w-4 h-4 text-[#64748b] dark:text-[#6e7b91]" strokeWidth={1.5} />
+                  <span>Open demo workspace</span>
+                </Button>
+                <p className="text-[11px] text-center text-[#64748b] dark:text-[#6e7b91] font-mono">
+                  demo@intellibi.ai · DemoPass123!
+                </p>
+              </div>
+            )}
+          </Surface>
+        </div>
+
+        <div className="text-center lg:text-right text-[11px] font-mono text-[#64748b] dark:text-[#6e7b91]">
+          Signed HS256 sessions · Per-user SQL limits
+        </div>
+      </main>
     </div>
   );
 }

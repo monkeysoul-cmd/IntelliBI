@@ -77,12 +77,12 @@ export function ReportsPage() {
   return (
     <div className="space-y-6 animate-enter">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-medium text-[#111827] dark:text-[#eef0f5]">
+          <h1 className="text-2xl sm:text-3xl font-medium text-[#0f172a] dark:text-[#eef2f8]">
             Reports
           </h1>
-          <p className="text-sm text-[#6b7487] dark:text-[#7a8296] mt-1">
+          <p className="text-sm text-[#64748b] dark:text-[#6e7b91] mt-1">
             Saved analytical briefs, visualizations, and query datasets
           </p>
         </div>
@@ -95,7 +95,7 @@ export function ReportsPage() {
       {error && (
         <div
           role="alert"
-          className="p-4 rounded-xl bg-[#fef2f2] dark:bg-[#e5484d]/10 border border-[#dc2626]/20 dark:border-[#e5484d]/25 text-xs text-[#dc2626] dark:text-[#e5484d]"
+          className="p-4 rounded-xl bg-[#fef2f2] dark:bg-[#f87171]/10 border border-[#dc2626]/20 dark:border-[#f87171]/25 text-xs text-[#dc2626] dark:text-[#f87171]"
         >
           {error}
         </div>
@@ -108,11 +108,11 @@ export function ReportsPage() {
         </div>
       ) : reports.length === 0 ? (
         <Surface className="p-12 text-center space-y-3 stagger-1">
-          <FileText className="w-6 h-6 text-[#6b7487] dark:text-[#7a8296] mx-auto" strokeWidth={1.5} />
-          <p className="text-sm font-medium text-[#111827] dark:text-[#eef0f5]">
+          <FileText className="w-6 h-6 text-[#64748b] dark:text-[#6e7b91] mx-auto" strokeWidth={1.5} />
+          <p className="text-sm font-medium text-[#0f172a] dark:text-[#eef2f8]">
             No saved reports
           </p>
-          <p className="text-xs text-[#6b7487] dark:text-[#7a8296] max-w-sm mx-auto">
+          <p className="text-xs text-[#64748b] dark:text-[#6e7b91] max-w-sm mx-auto">
             Run an inquiry in the AI Analyst and save the result to archive it here.
           </p>
           <Button variant="secondary" size="xs" onClick={() => navigate('/analyst')}>
@@ -123,7 +123,7 @@ export function ReportsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start stagger-1">
           {/* Left Report Archive List */}
           <Surface className="lg:col-span-4 p-4 space-y-2">
-            <div className="px-2 pb-1 text-xs text-[#6b7487] dark:text-[#7a8296] font-mono tabular-nums">
+            <div className="px-2 pb-1 text-xs text-[#64748b] dark:text-[#6e7b91] font-mono tabular-nums">
               Saved reports ({reports.length})
             </div>
             <div className="space-y-1">
@@ -135,12 +135,12 @@ export function ReportsPage() {
                   className={cn(
                     'w-full p-3 rounded-lg text-left transition-colors duration-150 cursor-pointer space-y-1',
                     activeReport?.id === rep.id
-                      ? 'bg-[#eceff4] text-[#111827] font-medium dark:bg-[#1a1e28] dark:text-[#eef0f5]'
-                      : 'text-[#4b5565] dark:text-[#a3a9b8] hover:bg-[#eceff4]/60 dark:hover:bg-[#1a1e28]/60'
+                      ? 'bg-[#ebeef4] text-[#0f172a] font-medium dark:bg-[#19202e] dark:text-[#eef2f8]'
+                      : 'text-[#475569] dark:text-[#9aa5b8] hover:bg-[#ebeef4]/60 dark:hover:bg-[#19202e]/60'
                   )}
                 >
                   <p className="text-xs font-medium leading-snug line-clamp-2">{rep.title}</p>
-                  <p className="text-xs text-[#6b7487] dark:text-[#7a8296] font-mono tabular-nums">
+                  <p className="text-xs text-[#64748b] dark:text-[#6e7b91] font-mono tabular-nums">
                     {formatDateTime(rep.createdAt)} · {rep.rows?.length ?? 0} rows
                   </p>
                 </button>
@@ -150,13 +150,13 @@ export function ReportsPage() {
 
           {/* Active Report Preview */}
           {activeReport && (
-            <Surface className="lg:col-span-8 p-6 space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
+            <Surface variant="elevated" className="lg:col-span-8 p-6 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]">
                 <div className="space-y-1">
-                  <h2 className="text-lg font-medium text-[#111827] dark:text-[#eef0f5]">
+                  <h2 className="text-lg font-medium text-[#0f172a] dark:text-[#eef2f8]">
                     {activeReport.title}
                   </h2>
-                  <p className="text-xs text-[#6b7487] dark:text-[#7a8296] font-mono tabular-nums">
+                  <p className="text-xs text-[#64748b] dark:text-[#6e7b91] font-mono tabular-nums">
                     Saved {formatDateTime(activeReport.createdAt)} · {activeReport.rows?.length ?? 0} records
                   </p>
                 </div>
@@ -211,33 +211,33 @@ export function ReportsPage() {
                     onClick={() => handleDelete(activeReport.id)}
                     disabled={deletingId === activeReport.id}
                   >
-                    <Trash2 className="w-4 h-4 text-[#dc2626] dark:text-[#e5484d]" strokeWidth={1.5} />
+                    <Trash2 className="w-4 h-4 text-[#dc2626] dark:text-[#f87171]" strokeWidth={1.5} />
                   </Button>
                 </div>
               </div>
 
               {/* Inquiry Prompt Context */}
-              <div className="p-4 rounded-lg bg-[#f5f7fa] dark:bg-[#0b0d14] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08] space-y-1">
+              <div className="p-4 rounded-lg bg-[#f4f6f9] dark:bg-[#0b0e16] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] space-y-1">
                 <span className="text-xs font-mono text-[#2563eb] dark:text-[#3b82f6] block">
                   Question
                 </span>
-                <p className="text-xs text-[#111827] dark:text-[#eef0f5] font-medium">
+                <p className="text-xs text-[#0f172a] dark:text-[#eef2f8] font-medium">
                   {activeReport.question}
                 </p>
               </div>
 
               {/* Summary and Findings */}
               <div className="space-y-4">
-                <p className="text-sm text-[#111827] dark:text-[#eef0f5] leading-relaxed">
+                <p className="text-sm text-[#0f172a] dark:text-[#eef2f8] leading-relaxed">
                   {activeReport.summary}
                 </p>
 
                 {activeReport.insights && activeReport.insights.length > 0 && (
                   <div className="space-y-2">
-                    <span className="text-xs font-medium text-[#6b7487] dark:text-[#7a8296] block">
+                    <span className="text-xs font-medium text-[#64748b] dark:text-[#6e7b91] block">
                       Key findings
                     </span>
-                    <ul className="space-y-1.5 text-xs text-[#4b5565] dark:text-[#a3a9b8] list-disc pl-4">
+                    <ul className="space-y-1.5 text-xs text-[#475569] dark:text-[#9aa5b8] list-disc pl-4">
                       {activeReport.insights.map((ins, i) => (
                         <li key={i} className="leading-relaxed">
                           {ins}

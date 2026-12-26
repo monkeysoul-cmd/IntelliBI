@@ -67,11 +67,11 @@ export function SettingsPage() {
   return (
     <div className="max-w-2xl space-y-6 animate-enter">
       {/* Page Header */}
-      <div className="pb-4 border-b border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]">
-        <h1 className="text-2xl sm:text-3xl font-medium text-[#111827] dark:text-[#eef0f5]">
+      <div className="pb-4 border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]">
+        <h1 className="text-2xl sm:text-3xl font-medium text-[#0f172a] dark:text-[#eef2f8]">
           Settings
         </h1>
-        <p className="text-sm text-[#6b7487] dark:text-[#7a8296] mt-1">
+        <p className="text-sm text-[#64748b] dark:text-[#6e7b91] mt-1">
           SQL execution guardrails, appearance, and account session
         </p>
       </div>
@@ -79,10 +79,10 @@ export function SettingsPage() {
       {/* Query Execution Guardrails */}
       <Surface className="p-6 space-y-4 stagger-1">
         <div>
-          <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+          <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
             SQL execution guardrails
           </h2>
-          <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-1">
+          <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-1">
             Enforced by SQL AST validation and PostgreSQL read-only transactions
           </p>
         </div>
@@ -92,7 +92,7 @@ export function SettingsPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="setting-max-rows"
-                className="block text-xs font-medium text-[#4b5565] dark:text-[#a3a9b8]"
+                className="block text-xs font-medium text-[#475569] dark:text-[#9aa5b8]"
               >
                 Max result rows (10–1,000)
               </label>
@@ -103,14 +103,14 @@ export function SettingsPage() {
                 max={1000}
                 value={maxRows}
                 onChange={(e) => setMaxRows(Number(e.target.value))}
-                className="w-full h-9 px-3 text-xs font-mono tabular-nums rounded-lg bg-[#f5f7fa] dark:bg-[#0b0d14] border border-[#111827]/[0.1] dark:border-[#eef0f5]/[0.1] text-[#111827] dark:text-[#eef0f5] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 transition-colors duration-150"
+                className="w-full h-9 px-3 text-xs font-mono tabular-nums rounded-lg bg-[#f4f6f9] dark:bg-[#0b0e16] border border-[#0f172a]/[0.1] dark:border-[#eef2f8]/[0.1] text-[#0f172a] dark:text-[#eef2f8] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 transition-colors duration-150"
               />
             </div>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="setting-timeout"
-                className="block text-xs font-medium text-[#4b5565] dark:text-[#a3a9b8]"
+                className="block text-xs font-medium text-[#475569] dark:text-[#9aa5b8]"
               >
                 Statement timeout ms (1,000–10,000)
               </label>
@@ -122,13 +122,13 @@ export function SettingsPage() {
                 step={500}
                 value={queryTimeoutMs}
                 onChange={(e) => setQueryTimeoutMs(Number(e.target.value))}
-                className="w-full h-9 px-3 text-xs font-mono tabular-nums rounded-lg bg-[#f5f7fa] dark:bg-[#0b0d14] border border-[#111827]/[0.1] dark:border-[#eef0f5]/[0.1] text-[#111827] dark:text-[#eef0f5] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 transition-colors duration-150"
+                className="w-full h-9 px-3 text-xs font-mono tabular-nums rounded-lg bg-[#f4f6f9] dark:bg-[#0b0e16] border border-[#0f172a]/[0.1] dark:border-[#eef2f8]/[0.1] text-[#0f172a] dark:text-[#eef2f8] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 transition-colors duration-150"
               />
             </div>
           </div>
 
           {error && (
-            <p role="alert" className="text-xs text-[#dc2626] dark:text-[#e5484d]">
+            <p role="alert" className="text-xs text-[#dc2626] dark:text-[#f87171]">
               {error}
             </p>
           )}
@@ -138,7 +138,7 @@ export function SettingsPage() {
               {saving ? 'Saving...' : 'Save guardrails'}
             </Button>
             {savedOk && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#16a34a] dark:text-[#4cc38a]">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#047857] dark:text-[#34d399]">
                 <Check className="w-4 h-4" strokeWidth={1.5} />
                 <span>Saved</span>
               </span>
@@ -150,16 +150,16 @@ export function SettingsPage() {
       {/* Interface Theme Appearance */}
       <Surface className="p-6 flex flex-wrap items-center justify-between gap-4 stagger-2">
         <div>
-          <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+          <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
             Appearance
           </h2>
-          <p className="text-xs text-[#6b7487] dark:text-[#7a8296] mt-0.5">
+          <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-0.5">
             Light and dark workspace themes
           </p>
         </div>
 
         <div
-          className="inline-flex items-center p-1 rounded-lg bg-[#eceff4] dark:bg-[#1a1e28] border border-[#111827]/[0.08] dark:border-[#eef0f5]/[0.08]"
+          className="inline-flex items-center p-1 rounded-lg bg-[#ebeef4] dark:bg-[#19202e] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]"
           role="tablist"
           aria-label="Color theme preference"
         >
@@ -170,8 +170,8 @@ export function SettingsPage() {
             onClick={() => setTheme('light')}
             className={`inline-flex items-center gap-1.5 h-7 px-3 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer ${
               theme === 'light'
-                ? 'bg-white text-[#111827] shadow-[0_1px_2px_rgba(0,0,0,0.05)]'
-                : 'text-[#6b7487] dark:text-[#7a8296] hover:text-[#111827] dark:hover:text-[#eef0f5]'
+                ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(0,0,0,0.05)]'
+                : 'text-[#64748b] dark:text-[#6e7b91] hover:text-[#0f172a] dark:hover:text-[#eef2f8]'
             }`}
           >
             <Sun className="w-4 h-4" strokeWidth={1.5} />
@@ -184,8 +184,8 @@ export function SettingsPage() {
             onClick={() => setTheme('dark')}
             className={`inline-flex items-center gap-1.5 h-7 px-3 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer ${
               theme === 'dark'
-                ? 'bg-[#11141c] text-[#eef0f5]'
-                : 'text-[#6b7487] dark:text-[#7a8296] hover:text-[#111827] dark:hover:text-[#eef0f5]'
+                ? 'bg-[#121722] text-[#eef2f8]'
+                : 'text-[#64748b] dark:text-[#6e7b91] hover:text-[#0f172a] dark:hover:text-[#eef2f8]'
             }`}
           >
             <Moon className="w-4 h-4" strokeWidth={1.5} />
@@ -196,19 +196,19 @@ export function SettingsPage() {
 
       {/* Engine Configuration */}
       <Surface className="p-6 space-y-3 stagger-3">
-        <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+        <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
           Runtime topology
         </h2>
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-1">
           <div>
-            <dt className="text-[#6b7487] dark:text-[#7a8296]">LLM model</dt>
-            <dd className="font-mono font-medium text-[#111827] dark:text-[#eef0f5] mt-1">
+            <dt className="text-[#64748b] dark:text-[#6e7b91]">LLM model</dt>
+            <dd className="font-mono font-medium text-[#0f172a] dark:text-[#eef2f8] mt-1">
               {status?.llmProvider || 'Gemini'} ({status?.llmModel || 'gemini-4-hydrogen'})
             </dd>
           </div>
           <div>
-            <dt className="text-[#6b7487] dark:text-[#7a8296]">Database engine</dt>
-            <dd className="font-mono font-medium text-[#111827] dark:text-[#eef0f5] mt-1">
+            <dt className="text-[#64748b] dark:text-[#6e7b91]">Database engine</dt>
+            <dd className="font-mono font-medium text-[#0f172a] dark:text-[#eef2f8] mt-1">
               {status?.version ? `${status.version} (Embedded)` : 'PostgreSQL (Embedded)'}
             </dd>
           </div>
@@ -218,13 +218,13 @@ export function SettingsPage() {
       {/* Authenticated Account */}
       <Surface className="p-6 flex flex-wrap items-center justify-between gap-4 stagger-4">
         <div className="space-y-1">
-          <h2 className="text-base font-medium text-[#111827] dark:text-[#eef0f5]">
+          <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
             Account session
           </h2>
-          <p className="text-xs text-[#4b5565] dark:text-[#a3a9b8]">
+          <p className="text-xs text-[#475569] dark:text-[#9aa5b8]">
             {user?.name} · <span className="font-mono">{user?.email}</span>
           </p>
-          <p className="text-xs text-[#6b7487] dark:text-[#7a8296]">
+          <p className="text-xs text-[#64748b] dark:text-[#6e7b91]">
             {user?.role} · Signed JWT session
           </p>
         </div>
