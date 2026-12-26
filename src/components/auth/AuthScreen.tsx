@@ -121,21 +121,28 @@ export function AuthScreen() {
             <div className="flex items-center justify-between px-4 py-2.5 bg-[#0b0e16] border-b border-[#eef2f8]/[0.08] text-xs font-mono">
               <div className="flex items-center gap-2 text-[#9aa5b8]">
                 <Terminal className="w-3.5 h-3.5 text-[#3b82f6]" strokeWidth={1.5} />
-                <span className="text-[#eef2f8]">analytics_reader</span>
+                <span className="text-[#eef2f8]">Regional revenue snapshot</span>
               </div>
               <span className="inline-flex items-center gap-1.5 text-[#34d399]">
                 <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.5} />
-                <span>AST verified</span>
+                <span>Read-only verified</span>
               </span>
             </div>
 
             <div className="p-4 space-y-4">
-              <pre className="text-[11px] leading-relaxed font-mono text-[#9aa5b8] overflow-x-auto">
-                <code>{`SELECT c.region, ROUND(SUM(o.total_amount), 2) AS revenue
-FROM orders o JOIN customers c ON o.customer_id = c.customer_id
-WHERE o.order_status <> 'Cancelled'
-GROUP BY c.region ORDER BY revenue DESC LIMIT 5`}</code>
-              </pre>
+              <div className="flex items-baseline justify-between gap-4">
+                <div>
+                  <span className="text-[11px] font-mono text-[#6e7b91] block">
+                    Total realized revenue
+                  </span>
+                  <span className="text-xl font-medium font-mono tabular-nums text-[#eef2f8]">
+                    $1,223,037
+                  </span>
+                </div>
+                <span className="text-xs font-mono tabular-nums text-[#34d399]">
+                  5 territories · 377 orders
+                </span>
+              </div>
 
               <div className="pt-3 border-t border-[#eef2f8]/[0.08] space-y-2.5">
                 {SPECIMEN_REGIONS.map((reg, idx) => (

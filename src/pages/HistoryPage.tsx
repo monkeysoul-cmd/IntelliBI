@@ -51,7 +51,7 @@ export function HistoryPage() {
             Query history
           </h1>
           <p className="text-sm text-[#64748b] dark:text-[#6e7b91] mt-1">
-            Audit log of natural-language inquiries, AST-verified SQL, and latency
+            Audit log of natural-language inquiries, row counts, and latency
           </p>
         </div>
 
@@ -186,12 +186,6 @@ export function HistoryPage() {
                 <p className="text-xs text-[#475569] dark:text-[#9aa5b8] line-clamp-2">
                   {item.resultSummary}
                 </p>
-              )}
-
-              {item.generatedSql && (
-                <pre className="p-3 rounded-lg bg-[#0b0e16] border border-[#0f172a]/[0.1] dark:border-[#eef2f8]/[0.08] text-[#eef2f8]/90 font-mono text-xs overflow-x-auto max-h-24">
-                  <code>{item.generatedSql}</code>
-                </pre>
               )}
             </div>
           ))

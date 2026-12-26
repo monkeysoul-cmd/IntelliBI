@@ -5,7 +5,6 @@ import { reportsApi } from '../services/api';
 import type { SavedReport } from '../types/api';
 import { Button, Skeleton, Surface } from '../components/ui/Primitives';
 import { DynamicChart } from '../components/charts/DynamicChart';
-import { SqlViewer } from '../components/analyst/SqlViewer';
 import { exportReportToPdf, formatDateTime } from '../utils/formatters';
 import { cn } from '../utils/cn';
 
@@ -171,7 +170,7 @@ export function ReportsPage() {
                         question: activeReport.question,
                         summary: activeReport.summary,
                         insights: activeReport.insights,
-                        generatedSql: activeReport.generatedSql,
+                        generatedSql: null,
                         columns: activeReport.columns,
                         rows: activeReport.rows,
                         createdAt: activeReport.createdAt,
@@ -257,11 +256,6 @@ export function ReportsPage() {
                     rows={activeReport.rows}
                   />
                 </div>
-              )}
-
-              {/* SQL Viewer */}
-              {activeReport.generatedSql && (
-                <SqlViewer sql={activeReport.generatedSql} explanation={activeReport.description} />
               )}
             </Surface>
           )}

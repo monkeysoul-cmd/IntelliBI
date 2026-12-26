@@ -21,7 +21,6 @@ import type { AnalyticsQueryResponse, PipelineTraceStep } from '../types/api';
 import { Button, Keycap, Surface } from '../components/ui/Primitives';
 import { DynamicChart } from '../components/charts/DynamicChart';
 import { AgentPipelineTrace } from '../components/analyst/AgentPipelineTrace';
-import { SqlViewer } from '../components/analyst/SqlViewer';
 import { downloadCsvFile, exportReportToPdf } from '../utils/formatters';
 
 const SUGGESTED_QUESTIONS = [
@@ -266,7 +265,7 @@ export function AnalystPage() {
             AI Business Analyst
           </h1>
           <p className="text-sm text-[#64748b] dark:text-[#6e7b91] mt-1">
-            Natural-language questions compiled into AST-verified read-only PostgreSQL queries
+            Natural-language insights and interactive charts powered by live PostgreSQL data
           </p>
         </div>
 
@@ -442,18 +441,6 @@ export function AnalystPage() {
                 </div>
               )}
 
-              {/* SQL Viewer */}
-              {item.generatedSql && (
-                <SqlViewer
-                  sql={item.generatedSql}
-                  explanation={item.sqlExplanation}
-                  validation={item.validation}
-                  executionTimeMs={item.executionTimeMs}
-                  rowCount={item.rowCount}
-                  retryCount={item.retryCount}
-                />
-              )}
-
               {/* Multi-Agent Pipeline Trace */}
               {item.pipelineTrace && item.pipelineTrace.length > 0 && (
                 <AgentPipelineTrace steps={item.pipelineTrace} />
@@ -509,7 +496,7 @@ export function AnalystPage() {
                             question: item.question,
                             summary: item.answer,
                             insights: item.insights ?? [],
-                            generatedSql: item.generatedSql,
+                            generatedSql: null,
                             columns: item.columns ?? [],
                             rows: item.rows ?? [],
                             createdAt: item.createdAt,
