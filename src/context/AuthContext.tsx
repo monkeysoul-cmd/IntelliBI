@@ -30,6 +30,15 @@ const DEFAULT_SETTINGS: WorkspaceSettings = {
   queryTimeoutMs: 5000,
 };
 
+function formatSupabaseAuthError(error: { code?: string; message?: string }): string {
+  const code = error.code ?? '';
+  const msg = error.message ?? '';
+  if (code === 'over_email_send_rate_limit' || /email rate limit exceeded/i.test(msg)) {
+    return 'Supabase built-in email limit (2 emails/hour) reached. Disable "Confirm email" in Supabase Dashboard → Authentication → Providers → Email (or configure Custom SMTP), or use "Open demo workspace" below.';
+  }
+  return msg || 'Authentication failed. Please try again.';
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -141,7 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         password,
       });
       if (error) {
-        throw new Error(error.message);
+        throw new Error(formatSupabaseAuthError(error));
       }
       if (!data.session?.access_token) {
         throw new Error('Confirm your email address before signing in.');
@@ -174,7 +183,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         },
       });
       if (error) {
-        throw new Error(error.message);
+        throw new Error(formatSupabaseAuthError(error));
       }
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
         throw new Error('An account with this email already exists. Try signing in instead.');
