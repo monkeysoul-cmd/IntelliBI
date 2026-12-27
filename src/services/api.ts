@@ -83,8 +83,10 @@ export const authApi = {
     const { data } = await apiClient.post<AuthResponse>('/auth/demo');
     return data;
   },
-  async mode(): Promise<{ demoEnabled: boolean }> {
-    const { data } = await apiClient.get<{ demoEnabled: boolean }>('/auth/mode');
+  async mode(): Promise<{ demoEnabled: boolean; supabaseEnabled?: boolean }> {
+    const { data } = await apiClient.get<{ demoEnabled: boolean; supabaseEnabled?: boolean }>(
+      '/auth/mode'
+    );
     return data;
   },
   async logout(tokenOverride?: string | null): Promise<{ ok: boolean }> {

@@ -1,6 +1,6 @@
-import type { PGlite } from '@electric-sql/pglite';
 import {
   executeReadOnlyAnalyticsQuery,
+  type DatabaseClient,
   type SafeSqlExecutionResult,
 } from '../db/pglite.ts';
 
@@ -9,7 +9,7 @@ import {
  * Runs ONLY pre-validated SQL inside a read-only PostgreSQL transaction with statement_timeout.
  */
 export async function executeValidatedSql(
-  pg: PGlite,
+  pg: DatabaseClient,
   sanitizedSql: string,
   timeoutMs: number,
   maxRows: number

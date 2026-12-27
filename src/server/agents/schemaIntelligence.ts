@@ -1,4 +1,4 @@
-import type { PGlite } from '@electric-sql/pglite';
+import type { DatabaseClient } from '../db/pglite.ts';
 import { formatSchemaForPrompt, inspectAnalyticsSchema } from '../db/schemaInfo.ts';
 import type { QueryAnalysisResult, SchemaContextResult } from './types.ts';
 
@@ -8,7 +8,7 @@ import type { QueryAnalysisResult, SchemaContextResult } from './types.ts';
  * only the relevant tables & business metric definitions needed for SQL generation.
  */
 export async function gatherSchemaIntelligence(
-  pg: PGlite,
+  pg: DatabaseClient,
   question: string,
   analysis: QueryAnalysisResult
 ): Promise<SchemaContextResult> {

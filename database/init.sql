@@ -56,6 +56,7 @@ CREATE INDEX IF NOT EXISTS idx_payments_order_id ON payments(order_id);
 -- Application persistence tables (isolated from AI analytics SQL queries)
 CREATE TABLE IF NOT EXISTS app_users (
   id SERIAL PRIMARY KEY,
+  supabase_uid TEXT UNIQUE,
   name VARCHAR(120) NOT NULL,
   email VARCHAR(160) NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
@@ -65,6 +66,12 @@ CREATE TABLE IF NOT EXISTS app_users (
 );
 
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE app_users ADD COLUMN IF NOT EXISTS supabase_uid TEXT UNIQUE;
+
+CREATE TABLE IF NOT EXISTS app_revoked_sessions (
+  session_id TEXT PRIMARY KEY,
+  expires_at BIGINT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS app_settings (
   user_id INTEGER PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
@@ -118,11 +125,37 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'analytics_reader') THEN
     CREATE ROLE analytics_reader NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
   END IF;
+  IF NOT pg_has_role(CURRENT_USER, 'analytics_reader', 'SET') THEN
+    GRANT analytics_reader TO CURRENT_USER;
+  END IF;
 END $$;
 
-REVOKE ALL ON TABLE app_users, app_settings, app_query_history, app_reports FROM PUBLIC;
-REVOKE ALL ON TABLE app_users, app_settings, app_query_history, app_reports FROM analytics_reader;
+REVOKE ALL ON TABLE app_users, app_revoked_sessions, app_settings, app_query_history, app_reports FROM PUBLIC;
+REVOKE ALL ON TABLE app_users, app_revoked_sessions, app_settings, app_query_history, app_reports FROM analytics_reader;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM analytics_reader;
 GRANT USAGE ON SCHEMA public TO analytics_reader;
 GRANT SELECT ON TABLE customers, products, orders, order_items, payments TO analytics_reader;
+
+ALTER TABLE customers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_revoked_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_query_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_reports ENABLE ROW LEVEL SECURITY;
+
+DO $$
+DECLARE t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['customers','products','orders','order_items','payments'] LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = t AND policyname = 'analytics_reader_select'
+    ) THEN
+      EXECUTE format('CREATE POLICY analytics_reader_select ON public.%I FOR SELECT TO analytics_reader USING (true)', t);
+    END IF;
+  END LOOP;
+END $$;

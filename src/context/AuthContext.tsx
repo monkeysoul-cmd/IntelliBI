@@ -1,6 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authApi, getAuthToken, setAuthToken } from '../services/api';
+import { isSupabaseConfigured, supabase } from '../utils/supabase';
 import type { UserProfile, WorkspaceSettings } from '../types/api';
+
+export interface RegisterResult {
+  needsEmailConfirmation: boolean;
+  email?: string;
+}
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -8,8 +14,12 @@ interface AuthContextValue {
   loading: boolean;
   isSignedOut: boolean;
   demoEnabled: boolean;
+  supabaseEnabled: boolean;
+  authNotice: string | null;
+  clearAuthNotice: () => void;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<RegisterResult>;
+  resendConfirmation: (email: string) => Promise<void>;
   loginDemo: () => Promise<void>;
   logout: () => void;
   updateSettings: (settings: WorkspaceSettings) => Promise<void>;
@@ -28,57 +38,90 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [isSignedOut, setIsSignedOut] = useState(false);
   const [demoEnabled, setDemoEnabled] = useState(false);
+  const [supabaseEnabled, setSupabaseEnabled] = useState(isSupabaseConfigured);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  const hydrateFromBackend = useCallback(async (accessToken: string) => {
+    setAuthToken(accessToken);
+    const res = await authApi.me();
+    setUser(res.user);
+    setSettings(res.settings);
+    setIsSignedOut(false);
+  }, []);
 
   const bootstrap = useCallback(async () => {
     setLoading(true);
-    let hadExistingToken = false;
     try {
-      const modeRes = await authApi.mode().catch(() => ({ demoEnabled: false }));
+      const modeRes = await authApi
+        .mode()
+        .catch(() => ({ demoEnabled: false, supabaseEnabled: isSupabaseConfigured }));
       setDemoEnabled(modeRes.demoEnabled);
+      const useSupabase = Boolean(modeRes.supabaseEnabled && isSupabaseConfigured && supabase);
+      setSupabaseEnabled(useSupabase);
+
+      if (useSupabase && supabase) {
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.access_token) {
+          await hydrateFromBackend(data.session.access_token);
+          return;
+        }
+      }
 
       const existingToken = getAuthToken();
-      hadExistingToken = Boolean(existingToken);
       if (existingToken) {
-        const res = await authApi.me();
-        setUser(res.user);
-        setSettings(res.settings);
-        setIsSignedOut(false);
+        await hydrateFromBackend(existingToken);
         return;
       }
 
-      // Auto-initialize demo analyst workspace on first visit ONLY when demo mode is enabled
-      const explicitSignOut = window.sessionStorage.getItem('intellibi_signed_out') === '1';
-      if (modeRes.demoEnabled && !explicitSignOut) {
-        const demo = await authApi.demoSession();
-        setAuthToken(demo.token);
-        setUser(demo.user);
-        setSettings(demo.settings);
-        setIsSignedOut(false);
-      } else {
-        setUser(null);
-        setIsSignedOut(true);
-      }
+      setUser(null);
+      setIsSignedOut(true);
     } catch {
       setAuthToken(null);
-      if (hadExistingToken) {
-        // Never downgrade a failed/revoked authenticated session silently to the demo user
-        setUser(null);
-        setIsSignedOut(true);
-      } else {
-        setUser(null);
-        setIsSignedOut(true);
+      if (supabase) {
+        void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
       }
+      setUser(null);
+      setIsSignedOut(true);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [hydrateFromBackend]);
 
   useEffect(() => {
     bootstrap();
   }, [bootstrap]);
 
   useEffect(() => {
+    if (!supabase) return;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        setAuthToken(null);
+        setUser(null);
+        setIsSignedOut(true);
+        return;
+      }
+      if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && session?.access_token) {
+        setAuthToken(session.access_token);
+        if (event === 'SIGNED_IN') {
+          window.setTimeout(() => {
+            void hydrateFromBackend(session.access_token).catch(() => {});
+          }, 0);
+        }
+      }
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [hydrateFromBackend]);
+
+  useEffect(() => {
     const handleUnauthorized = () => {
+      if (supabase) {
+        void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      }
+      setAuthToken(null);
       setUser(null);
       setIsSignedOut(true);
     };
@@ -86,7 +129,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('intellibi:unauthorized', handleUnauthorized);
   }, []);
 
+  const clearAuthNotice = useCallback(() => {
+    setAuthNotice(null);
+  }, []);
+
   const login = async (email: string, password: string) => {
+    setAuthNotice(null);
+    if (supabaseEnabled && supabase) {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      if (!data.session?.access_token) {
+        throw new Error('Confirm your email address before signing in.');
+      }
+      window.sessionStorage.removeItem('intellibi_signed_out');
+      await hydrateFromBackend(data.session.access_token);
+      return;
+    }
+
     const res = await authApi.login(email, password);
     window.sessionStorage.removeItem('intellibi_signed_out');
     setAuthToken(res.token);
@@ -95,16 +159,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsSignedOut(false);
   };
 
-  const register = async (name: string, email: string, password: string) => {
-    const res = await authApi.register(name, email, password);
+  const register = async (name: string, email: string, password: string): Promise<RegisterResult> => {
+    setAuthNotice(null);
+    const trimmedEmail = email.trim();
+    const trimmedName = name.trim();
+
+    if (supabaseEnabled && supabase) {
+      const { data, error } = await supabase.auth.signUp({
+        email: trimmedEmail,
+        password,
+        options: {
+          data: { full_name: trimmedName },
+          emailRedirectTo: `${window.location.origin}/login`,
+        },
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error('An account with this email already exists. Try signing in instead.');
+      }
+      if (!data.session?.access_token) {
+        setAuthNotice(
+          `Confirmation link sent to ${trimmedEmail}. Verify your email address, then sign in.`
+        );
+        return { needsEmailConfirmation: true, email: trimmedEmail };
+      }
+      window.sessionStorage.removeItem('intellibi_signed_out');
+      await hydrateFromBackend(data.session.access_token);
+      return { needsEmailConfirmation: false };
+    }
+
+    const res = await authApi.register(trimmedName, trimmedEmail, password);
     window.sessionStorage.removeItem('intellibi_signed_out');
     setAuthToken(res.token);
     setUser(res.user);
     setSettings(res.settings);
     setIsSignedOut(false);
+    return { needsEmailConfirmation: false };
+  };
+
+  const resendConfirmation = async (email: string) => {
+    if (!supabase) return;
+    const trimmedEmail = email.trim();
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: trimmedEmail,
+      options: {
+        emailRedirectTo: `${window.location.origin}/login`,
+      },
+    });
+    if (error) {
+      throw new Error(error.message);
+    }
+    setAuthNotice(`A new confirmation email was sent to ${trimmedEmail}.`);
   };
 
   const loginDemo = async () => {
+    setAuthNotice(null);
+    if (supabase) {
+      void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    }
     const res = await authApi.demoSession();
     window.sessionStorage.removeItem('intellibi_signed_out');
     setAuthToken(res.token);
@@ -117,6 +232,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const token = getAuthToken();
     if (token) {
       void authApi.logout(token).catch(() => {});
+    }
+    if (supabase) {
+      void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     }
     window.sessionStorage.setItem('intellibi_signed_out', '1');
     setAuthToken(null);
@@ -137,8 +255,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         isSignedOut,
         demoEnabled,
+        supabaseEnabled,
+        authNotice,
+        clearAuthNotice,
         login,
         register,
+        resendConfirmation,
         loginDemo,
         logout,
         updateSettings,
@@ -151,6 +273,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  if (!ctx) {
+    throw new Error('useAuth must be used inside AuthProvider');
+  }
   return ctx;
 }

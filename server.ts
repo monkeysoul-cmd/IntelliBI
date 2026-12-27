@@ -19,6 +19,16 @@ async function startServer() {
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
 
+  let supabaseOrigin = '';
+  if (config.supabaseUrl) {
+    try {
+      supabaseOrigin = new URL(config.supabaseUrl).origin;
+    } catch {
+      supabaseOrigin = '';
+    }
+  }
+  const connectSources = ["'self'", ...(supabaseOrigin ? [supabaseOrigin] : [])].join(' ');
+
   // Baseline HTTP security headers
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -29,7 +39,7 @@ async function startServer() {
     if (config.nodeEnv === 'production') {
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src ${connectSources}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
       );
       if (req.secure) {
         res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -47,7 +57,7 @@ async function startServer() {
   });
   app.use('/api', globalApiLimiter);
 
-  // Initialize embedded PostgreSQL database before serving requests
+  // Initialize PostgreSQL database (Supabase Postgres when DATABASE_URL is set, otherwise embedded PGlite)
   const pg = await getDb();
 
   // Health check endpoint (bounded probe so heavy analytics queries cannot stall readiness checks)
@@ -55,20 +65,22 @@ async function startServer() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const db = await getDb();
-      if ((db as unknown as { closed?: boolean }).closed) {
+      if (db.isClosed) {
         res.status(503).json({ status: 'degraded', database: 'unavailable' });
         return;
       }
       const probe = await Promise.race<'ok' | 'busy'>([
         db.query('SELECT 1').then(() => 'ok' as const),
         new Promise<'busy'>((resolve) => {
-          timer = setTimeout(() => resolve('busy'), 1000);
+          timer = setTimeout(() => resolve('busy'), 3000);
         }),
       ]);
+      const dbLabel =
+        db.backend === 'supabase' ? 'supabase-postgresql' : 'postgresql-pglite';
       res.json({
         status: 'ok',
         service: 'IntelliBI',
-        database: probe === 'busy' ? 'postgresql-pglite (busy)' : 'postgresql-pglite',
+        database: probe === 'busy' ? `${dbLabel} (busy)` : dbLabel,
         timestamp: new Date().toISOString(),
       });
     } catch {

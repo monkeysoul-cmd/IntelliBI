@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getDb } from '../src/server/db/pglite';
-import { signAuthToken, verifyAuthToken } from '../src/server/core/auth';
+import { requireAuth, signAuthToken, verifyAuthToken, verifySupabaseAccessToken } from '../src/server/core/auth';
 import { analyzeUserQuery } from '../src/server/agents/queryAnalyzer';
 import { buildAnalyticsWorkflow } from '../src/server/graph/stateGraph';
 import { gatherSchemaIntelligence } from '../src/server/agents/schemaIntelligence';
@@ -384,4 +384,32 @@ test('signAuthToken enforces integer token_version claim and rejects legacy/unve
   assert.ok(verified);
   assert.equal(verified.id, 42);
   assert.equal(verified.tokenVersion, 3);
+});
+
+test('verifySupabaseAccessToken rejects malformed or forged tokens and requireAuth enforces 401', async () => {
+  const forged = await verifySupabaseAccessToken('not.a.valid-jwt');
+  assert.equal(forged, null);
+
+  let statusCode = 0;
+  let body: unknown = null;
+  let nextCalled = false;
+  await requireAuth(
+    { headers: {} } as Parameters<typeof requireAuth>[0],
+    {
+      status(code: number) {
+        statusCode = code;
+        return {
+          json(payload: unknown) {
+            body = payload;
+          },
+        };
+      },
+    } as unknown as Parameters<typeof requireAuth>[1],
+    () => {
+      nextCalled = true;
+    }
+  );
+  assert.equal(statusCode, 401);
+  assert.equal(nextCalled, false);
+  assert.ok(body && typeof body === 'object' && 'error' in body);
 });

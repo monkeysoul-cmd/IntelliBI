@@ -203,7 +203,7 @@ export function SettingsPage() {
           <div>
             <dt className="text-[#64748b] dark:text-[#6e7b91]">LLM model</dt>
             <dd className="font-mono font-medium text-[#0f172a] dark:text-[#eef2f8] mt-1">
-              {status?.llmProvider || 'Gemini'} ({status?.llmModel || 'gemini-4-hydrogen'})
+              {status?.llmProvider || 'Gemini'} ({status?.llmModel || 'gemini-2.5-flash'})
             </dd>
           </div>
           <div>

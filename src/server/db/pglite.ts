@@ -1,10 +1,42 @@
 import { PGlite } from '@electric-sql/pglite';
+import pgDriver from 'pg';
 import bcrypt from 'bcryptjs';
 import { config } from '../core/config.ts';
 import { selectVisualization } from '../agents/visualizationAgent.ts';
 
-let dbInstance: PGlite | null = null;
-let initPromise: Promise<PGlite> | null = null;
+const { Pool, types: pgTypes } = pgDriver;
+
+// Keep PostgreSQL DATE (OID 1082) as literal YYYY-MM-DD strings so timezone offsets never shift dates
+pgTypes.setTypeParser(1082, (val: string) => val);
+
+export interface QueryFieldMeta {
+  name: string;
+  dataTypeID?: number;
+}
+
+export interface QueryResultSet<T = Record<string, unknown>> {
+  rows: T[];
+  fields: QueryFieldMeta[];
+}
+
+export interface DatabaseTransaction {
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<QueryResultSet<T>>;
+  exec(sql: string): Promise<void>;
+  rollback(): Promise<void>;
+}
+
+export interface DatabaseClient {
+  readonly backend: 'supabase' | 'pglite';
+  readonly engineLabel: string;
+  readonly isClosed: boolean;
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<QueryResultSet<T>>;
+  exec(sql: string): Promise<void>;
+  transaction<R>(fn: (tx: DatabaseTransaction) => Promise<R>): Promise<R>;
+  close(): Promise<void>;
+}
+
+let dbInstance: DatabaseClient | null = null;
+let initPromise: Promise<DatabaseClient> | null = null;
 
 function createSeededRandom(seed: number) {
   let state = seed >>> 0;
@@ -14,29 +46,155 @@ function createSeededRandom(seed: number) {
   };
 }
 
-export async function getDb(customDataDir?: string): Promise<PGlite> {
-  if (dbInstance && !customDataDir && !(dbInstance as unknown as { closed?: boolean }).closed) {
+function wrapPGlite(raw: PGlite): DatabaseClient {
+  return {
+    backend: 'pglite',
+    engineLabel: 'PostgreSQL (Embedded PGlite)',
+    get isClosed() {
+      return Boolean((raw as unknown as { closed?: boolean }).closed);
+    },
+    async query<T = Record<string, unknown>>(sql: string, params?: unknown[]) {
+      const res = await raw.query<T>(sql, params);
+      return {
+        rows: res.rows,
+        fields: res.fields.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID })),
+      };
+    },
+    async exec(sql: string) {
+      await raw.exec(sql);
+    },
+    async transaction<R>(fn: (tx: DatabaseTransaction) => Promise<R>): Promise<R> {
+      return raw.transaction(async (pgTx) => {
+        const tx: DatabaseTransaction = {
+          query: async <T = Record<string, unknown>>(sql: string, params?: unknown[]) => {
+            const res = await pgTx.query<T>(sql, params);
+            return {
+              rows: res.rows,
+              fields: res.fields.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID })),
+            };
+          },
+          exec: async (sql: string) => {
+            await pgTx.exec(sql);
+          },
+          rollback: () => pgTx.rollback(),
+        };
+        return fn(tx);
+      });
+    },
+    async close() {
+      await raw.close();
+    },
+  };
+}
+
+function createSupabasePoolClient(databaseUrl: string): DatabaseClient {
+  const pool = new Pool({
+    connectionString: databaseUrl,
+    ssl: { rejectUnauthorized: false },
+    max: 10,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 15000,
+    keepAlive: true,
+  });
+
+  let closed = false;
+  pool.on('error', (err) => {
+    console.error('Unexpected PostgreSQL pool error:', err);
+  });
+
+  return {
+    backend: 'supabase',
+    engineLabel: 'PostgreSQL 17 (Supabase)',
+    get isClosed() {
+      return closed;
+    },
+    async query<T = Record<string, unknown>>(sql: string, params?: unknown[]) {
+      const res = await pool.query(sql, params);
+      return {
+        rows: res.rows as T[],
+        fields: res.fields.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID })),
+      };
+    },
+    async exec(sql: string) {
+      await pool.query(sql);
+    },
+    async transaction<R>(fn: (tx: DatabaseTransaction) => Promise<R>): Promise<R> {
+      const client = await pool.connect();
+      let rolledBack = false;
+      const tx: DatabaseTransaction = {
+        query: async <T = Record<string, unknown>>(sql: string, params?: unknown[]) => {
+          const res = await client.query(sql, params);
+          return {
+            rows: res.rows as T[],
+            fields: res.fields.map((f) => ({ name: f.name, dataTypeID: f.dataTypeID })),
+          };
+        },
+        exec: async (sql: string) => {
+          await client.query(sql);
+        },
+        rollback: async () => {
+          if (!rolledBack) {
+            rolledBack = true;
+            await client.query('ROLLBACK');
+          }
+        },
+      };
+      try {
+        await client.query('BEGIN');
+        const result = await fn(tx);
+        if (!rolledBack) {
+          await client.query('COMMIT');
+        }
+        return result;
+      } catch (err) {
+        if (!rolledBack) {
+          await client.query('ROLLBACK').catch(() => {});
+        }
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+    async close() {
+      if (!closed) {
+        closed = true;
+        await pool.end();
+      }
+    },
+  };
+}
+
+export async function getDb(customDataDir?: string): Promise<DatabaseClient> {
+  if (dbInstance && !customDataDir && !dbInstance.isClosed) {
     return dbInstance;
   }
   if (initPromise && !customDataDir) {
     const existing = await initPromise;
-    if (!(existing as unknown as { closed?: boolean }).closed) {
+    if (!existing.isClosed) {
       return existing;
     }
     dbInstance = null;
     initPromise = null;
   }
 
+  const useSupabaseDb = Boolean(config.databaseUrl) && !customDataDir;
   const targetDir = customDataDir ?? config.pgliteDataDir;
-  const loader = async () => {
-    const pg =
-      targetDir === 'memory://' ? new PGlite() : new PGlite(targetDir);
-    await pg.waitReady;
-    await initializeSchemaAndSeed(pg);
-    if (!customDataDir) {
-      dbInstance = pg;
+
+  const loader = async (): Promise<DatabaseClient> => {
+    let client: DatabaseClient;
+    if (useSupabaseDb) {
+      client = createSupabasePoolClient(config.databaseUrl);
+    } else {
+      const pg =
+        targetDir === 'memory://' ? new PGlite() : new PGlite(targetDir);
+      await pg.waitReady;
+      client = wrapPGlite(pg);
     }
-    return pg;
+    await initializeSchemaAndSeed(client);
+    if (!customDataDir) {
+      dbInstance = client;
+    }
+    return client;
   };
 
   if (customDataDir) {
@@ -105,12 +263,18 @@ CREATE INDEX IF NOT EXISTS idx_payments_order_id ON payments(order_id);
 -- Application persistence tables (isolated from AI analytics SQL queries)
 CREATE TABLE IF NOT EXISTS app_users (
   id SERIAL PRIMARY KEY,
+  supabase_uid TEXT UNIQUE,
   name VARCHAR(120) NOT NULL,
   email VARCHAR(160) NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role VARCHAR(40) NOT NULL DEFAULT 'analyst',
   token_version INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS app_revoked_sessions (
+  session_id TEXT PRIMARY KEY,
+  expires_at BIGINT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS app_settings (
@@ -208,22 +372,56 @@ const COMPANY_SUFFIXES = [
   'Partners', 'Holdings', 'Retail Group', 'Cloud', 'Ventures', 'Analytics', 'Bio', 'Media',
 ];
 
-async function initializeSchemaAndSeed(pg: PGlite): Promise<void> {
+async function initializeSchemaAndSeed(pg: DatabaseClient): Promise<void> {
   await pg.exec(DDL_SQL);
   await pg.exec(`
     ALTER TABLE app_users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE app_users ADD COLUMN IF NOT EXISTS supabase_uid TEXT UNIQUE;
+    CREATE TABLE IF NOT EXISTS app_revoked_sessions (
+      session_id TEXT PRIMARY KEY,
+      expires_at BIGINT NOT NULL
+    );
     DO $$
+    DECLARE t TEXT;
     BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'analytics_reader') THEN
         CREATE ROLE analytics_reader NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
       END IF;
+      IF NOT pg_has_role(CURRENT_USER, 'analytics_reader', 'SET') THEN
+        GRANT analytics_reader TO CURRENT_USER;
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;
+        REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon;
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON ALL TABLES IN SCHEMA public FROM authenticated;
+        REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM authenticated;
+      END IF;
+      FOREACH t IN ARRAY ARRAY['customers','products','orders','order_items','payments'] LOOP
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = t AND policyname = 'analytics_reader_select'
+        ) THEN
+          EXECUTE format('CREATE POLICY analytics_reader_select ON public.%I FOR SELECT TO analytics_reader USING (true)', t);
+        END IF;
+      END LOOP;
     END $$;
-    REVOKE ALL ON TABLE app_users, app_settings, app_query_history, app_reports FROM PUBLIC;
-    REVOKE ALL ON TABLE app_users, app_settings, app_query_history, app_reports FROM analytics_reader;
+    REVOKE ALL ON TABLE app_users, app_revoked_sessions, app_settings, app_query_history, app_reports FROM PUBLIC;
+    REVOKE ALL ON TABLE app_users, app_revoked_sessions, app_settings, app_query_history, app_reports FROM analytics_reader;
     REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
     REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM analytics_reader;
     GRANT USAGE ON SCHEMA public TO analytics_reader;
     GRANT SELECT ON TABLE customers, products, orders, order_items, payments TO analytics_reader;
+    ALTER TABLE customers ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE products ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE order_items ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE app_users ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE app_revoked_sessions ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE app_query_history ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE app_reports ENABLE ROW LEVEL SECURITY;
   `);
 
   // Seed default demo analyst user ONLY when demo mode is enabled
@@ -265,16 +463,22 @@ async function initializeSchemaAndSeed(pg: PGlite): Promise<void> {
 
   const rand = createSeededRandom(20261120);
 
-  // Run analytics seed atomically inside a single transaction so partial startups never leave half-seeded tables
+  // Run analytics seed atomically using batched UNNEST inserts (fast over remote Postgres & local PGlite)
   await pg.transaction(async (tx) => {
     // 1. Insert 24 products
-    for (const p of SEED_PRODUCTS) {
-      await tx.query(
-        `INSERT INTO products (product_name, category, price, cost, stock_quantity)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [p.name, p.category, p.price, p.cost, p.stock]
-      );
-    }
+    const prodRes = await tx.query<{ product_id: number }>(
+      `INSERT INTO products (product_name, category, price, cost, stock_quantity)
+       SELECT * FROM UNNEST($1::varchar[], $2::varchar[], $3::numeric[], $4::numeric[], $5::int[])
+       RETURNING product_id`,
+      [
+        SEED_PRODUCTS.map((p) => p.name),
+        SEED_PRODUCTS.map((p) => p.category),
+        SEED_PRODUCTS.map((p) => p.price),
+        SEED_PRODUCTS.map((p) => p.cost),
+        SEED_PRODUCTS.map((p) => p.stock),
+      ]
+    );
+    const productIds = prodRes.rows.map((r) => r.product_id);
 
     // 2. Insert 60 realistic enterprise customers across regions & acquisition months (2024-06 to 2026-11-20)
     const customerCount = 60;
@@ -289,6 +493,12 @@ async function initializeSchemaAndSeed(pg: PGlite): Promise<void> {
       regionCustomerBuckets.push('North America');
     }
 
+    const custNames: string[] = [];
+    const custEmails: string[] = [];
+    const custCities: string[] = [];
+    const custRegions: string[] = [];
+    const custCreated: string[] = [];
+
     for (let i = 0; i < customerCount; i++) {
       const region = regionCustomerBuckets[i];
       const rc = REGION_CITIES.find((r) => r.region === region) ?? REGION_CITIES[0];
@@ -299,26 +509,28 @@ async function initializeSchemaAndSeed(pg: PGlite): Promise<void> {
       const slug = `${prefix.toLowerCase()}-${suffix.toLowerCase().replace(/\s+/g, '')}-${i + 1}`;
       const email = `procurement@${slug}.example.com`;
 
-      // Spread acquisition dates from Jun 2024 through Nov 20, 2026
       const monthsAgo = Math.floor(rand() * 30);
       const maxDay = monthsAgo === 0 ? 20 : 26;
       const createdDate = new Date(Date.UTC(2026, 10 - monthsAgo, 1 + Math.floor(rand() * maxDay)));
       const createdStr = createdDate.toISOString().slice(0, 19).replace('T', ' ');
 
-      await tx.query(
-        `INSERT INTO customers (customer_name, email, city, region, created_at)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [name, email, city, region, createdStr]
-      );
+      custNames.push(name);
+      custEmails.push(email);
+      custCities.push(city);
+      custRegions.push(region);
+      custCreated.push(createdStr);
     }
 
-    // 3. Insert 360 realistic orders across 24 months (Dec 2024 through Nov 2026)
-    // Customers 1..8 intentionally exhibit purchase decline (heavy orders in 2025, very few/small in 2026)
-    // so analytical questions about "customers whose purchases have declined" yield crisp, genuine insights!
-    const paymentMethods = ['Corporate Invoice', 'Credit Card', 'Wire Transfer', 'ACH', 'PayPal'];
-    const orderDateSlots: Array<{ year: number; month: number; count: number }> = [];
+    const custRes = await tx.query<{ customer_id: number }>(
+      `INSERT INTO customers (customer_name, email, city, region, created_at)
+       SELECT * FROM UNNEST($1::varchar[], $2::varchar[], $3::varchar[], $4::varchar[], $5::timestamp[])
+       RETURNING customer_id`,
+      [custNames, custEmails, custCities, custRegions, custCreated]
+    );
+    const customerIds = custRes.rows.map((r) => r.customer_id);
 
-    // 24 months from Dec 2024 to Nov 2026 with realistic seasonal & upward B2B growth trajectory
+    // 3. Build 360 realistic orders across 24 months (Dec 2024 through Nov 2026)
+    const paymentMethods = ['Corporate Invoice', 'Credit Card', 'Wire Transfer', 'ACH', 'PayPal'];
     const monthlyTargets = [
       { y: 2024, m: 12, c: 12 },
       { y: 2025, m: 1, c: 11 },
@@ -343,29 +555,34 @@ async function initializeSchemaAndSeed(pg: PGlite): Promise<void> {
       { y: 2026, m: 8, c: 20 },
       { y: 2026, m: 9, c: 22 },
       { y: 2026, m: 10, c: 23 },
-      { y: 2026, m: 11, c: 21 }, // Current month (Nov 2026 up to Nov 20)
+      { y: 2026, m: 11, c: 21 },
     ];
 
-    for (const slot of monthlyTargets) {
-      orderDateSlots.push({ year: slot.y, month: slot.m, count: slot.c });
-    }
+    const orderCustomerIds: number[] = [];
+    const orderDates: string[] = [];
+    const orderStatuses: string[] = [];
+    const orderTotals: number[] = [];
+    const orderMeta: Array<{
+      lineItems: Array<{ productId: number; qty: number; unitPrice: number }>;
+      paymentMethod: string;
+      paymentStatus: string;
+      orderTotal: number;
+    }> = [];
 
-    for (const slot of orderDateSlots) {
-      const maxDay = slot.year === 2026 && slot.month === 11 ? 20 : 28;
-      for (let k = 0; k < slot.count; k++) {
-        let customerId: number;
-        if (slot.year === 2025 && rand() < 0.28) {
-          // Declining cohort: heavy purchases in 2025
-          customerId = 1 + Math.floor(rand() * 8);
-        } else if (slot.year === 2026 && rand() < 0.04) {
-          // Much fewer orders in 2026 for customers 1..8
-          customerId = 1 + Math.floor(rand() * 8);
+    for (const slot of monthlyTargets) {
+      const maxDay = slot.y === 2026 && slot.m === 11 ? 20 : 28;
+      for (let k = 0; k < slot.c; k++) {
+        let customerIdx: number;
+        if (slot.y === 2025 && rand() < 0.28) {
+          customerIdx = Math.floor(rand() * 8);
+        } else if (slot.y === 2026 && rand() < 0.04) {
+          customerIdx = Math.floor(rand() * 8);
         } else {
-          customerId = 9 + Math.floor(rand() * (customerCount - 8));
+          customerIdx = 8 + Math.floor(rand() * (customerCount - 8));
         }
 
         const day = 1 + Math.floor(rand() * maxDay);
-        const orderDate = `${slot.year}-${String(slot.month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const orderDate = `${slot.y}-${String(slot.m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         const statusRoll = rand();
         const orderStatus =
           statusRoll < 0.80
@@ -376,14 +593,12 @@ async function initializeSchemaAndSeed(pg: PGlite): Promise<void> {
                 ? 'Processing'
                 : 'Cancelled';
 
-        // Build 1 to 4 distinct products per order, weighting flagship items slightly higher
         const itemCount = 1 + Math.floor(rand() * 3);
         const chosenIndices = new Set<number>();
         while (chosenIndices.size < itemCount) {
           const bias = rand();
           let prodIdx: number;
           if (bias < 0.35) {
-            // Flagship high-demand SKUs
             const topSkus = [1, 8, 12, 13, 4, 0];
             prodIdx = topSkus[Math.floor(rand() * topSkus.length)];
           } else {
@@ -397,30 +612,14 @@ async function initializeSchemaAndSeed(pg: PGlite): Promise<void> {
         for (const idx of chosenIndices) {
           const prod = SEED_PRODUCTS[idx];
           const qty =
-            customerId <= 8 && slot.year === 2025
+            customerIdx < 8 && slot.y === 2025
               ? 2 + Math.floor(rand() * 4)
               : 1 + Math.floor(rand() * 3);
           const unitPrice = prod.price;
           orderTotal += qty * unitPrice;
-          lineItems.push({ productId: idx + 1, qty, unitPrice });
+          lineItems.push({ productId: productIds[idx], qty, unitPrice });
         }
         orderTotal = Math.round(orderTotal * 100) / 100;
-
-        const orderRes = await tx.query<{ order_id: number }>(
-          `INSERT INTO orders (customer_id, order_date, order_status, total_amount)
-           VALUES ($1, $2, $3, $4)
-           RETURNING order_id`,
-          [customerId, orderDate, orderStatus, orderTotal]
-        );
-        const orderId = orderRes.rows[0].order_id;
-
-        for (const li of lineItems) {
-          await tx.query(
-            `INSERT INTO order_items (order_id, product_id, quantity, unit_price)
-             VALUES ($1, $2, $3, $4)`,
-            [orderId, li.productId, li.qty, li.unitPrice]
-          );
-        }
 
         const paymentMethod = paymentMethods[Math.floor(rand() * paymentMethods.length)];
         const paymentStatus =
@@ -430,13 +629,56 @@ async function initializeSchemaAndSeed(pg: PGlite): Promise<void> {
               ? 'Pending'
               : 'Completed';
 
-        await tx.query(
-          `INSERT INTO payments (order_id, payment_method, payment_status, amount)
-           VALUES ($1, $2, $3, $4)`,
-          [orderId, paymentMethod, paymentStatus, orderTotal]
-        );
+        orderCustomerIds.push(customerIds[customerIdx]);
+        orderDates.push(orderDate);
+        orderStatuses.push(orderStatus);
+        orderTotals.push(orderTotal);
+        orderMeta.push({ lineItems, paymentMethod, paymentStatus, orderTotal });
       }
     }
+
+    const insertedOrders = await tx.query<{ order_id: number }>(
+      `INSERT INTO orders (customer_id, order_date, order_status, total_amount)
+       SELECT * FROM UNNEST($1::int[], $2::date[], $3::varchar[], $4::numeric[])
+       RETURNING order_id`,
+      [orderCustomerIds, orderDates, orderStatuses, orderTotals]
+    );
+
+    const itemOrderIds: number[] = [];
+    const itemProductIds: number[] = [];
+    const itemQuantities: number[] = [];
+    const itemUnitPrices: number[] = [];
+    const payOrderIds: number[] = [];
+    const payMethods: string[] = [];
+    const payStatuses: string[] = [];
+    const payAmounts: number[] = [];
+
+    for (let i = 0; i < insertedOrders.rows.length; i++) {
+      const orderId = insertedOrders.rows[i].order_id;
+      const meta = orderMeta[i];
+      for (const li of meta.lineItems) {
+        itemOrderIds.push(orderId);
+        itemProductIds.push(li.productId);
+        itemQuantities.push(li.qty);
+        itemUnitPrices.push(li.unitPrice);
+      }
+      payOrderIds.push(orderId);
+      payMethods.push(meta.paymentMethod);
+      payStatuses.push(meta.paymentStatus);
+      payAmounts.push(meta.orderTotal);
+    }
+
+    await tx.query(
+      `INSERT INTO order_items (order_id, product_id, quantity, unit_price)
+       SELECT * FROM UNNEST($1::int[], $2::int[], $3::int[], $4::numeric[])`,
+      [itemOrderIds, itemProductIds, itemQuantities, itemUnitPrices]
+    );
+
+    await tx.query(
+      `INSERT INTO payments (order_id, payment_method, payment_status, amount)
+       SELECT * FROM UNNEST($1::int[], $2::varchar[], $3::varchar[], $4::numeric[])`,
+      [payOrderIds, payMethods, payStatuses, payAmounts]
+    );
   });
 
   // Seed 3 initial realistic query history entries for the demo analyst so History & Recent Queries look populated immediately
@@ -599,7 +841,7 @@ function normalizeRowValue(value: unknown, dataTypeID?: number): unknown {
  * with statement_timeout protection and guaranteed ROLLBACK so no write can ever commit.
  */
 export async function executeReadOnlyAnalyticsQuery(
-  pg: PGlite,
+  pg: DatabaseClient,
   sql: string,
   timeoutMs: number = config.defaultQueryTimeoutMs,
   maxRows: number = config.defaultMaxQueryRows

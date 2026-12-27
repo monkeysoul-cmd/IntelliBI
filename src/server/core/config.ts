@@ -49,13 +49,21 @@ export const config = {
   enableDemoMode,
   trustProxy: resolveTrustProxy(process.env.TRUST_PROXY),
   llmProvider: process.env.LLM_PROVIDER || 'gemini',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   jwtSecret: resolveJwtSecret(nodeEnv),
   jwtExpiresIn: '7d',
   defaultMaxQueryRows: parseBoundedInt(process.env.MAX_QUERY_ROWS, 250, 10, 1000),
   defaultQueryTimeoutMs: parseBoundedInt(process.env.QUERY_TIMEOUT_MS, 5000, 1000, 10000),
   pgliteDataDir: process.env.PGLITE_DATA_DIR || './.intellibi-pgdata',
+  databaseUrl: (process.env.DATABASE_URL || '').trim(),
+  supabaseUrl: (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim().replace(/\/+$/, ''),
+  supabasePublishableKey: (
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    ''
+  ).trim(),
   allowedAnalyticsTables: [
     'customers',
     'products',

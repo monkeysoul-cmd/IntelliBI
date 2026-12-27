@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Check,
@@ -25,16 +26,38 @@ const SPECIMEN_REGIONS = [
   { name: 'Middle East & Africa', pct: 26, val: '$106k' },
 ];
 
-export function AuthScreen() {
-  const { login, register, loginDemo, demoEnabled } = useAuth();
+function extractAuthError(err: unknown, fallback: string): string {
+  const axiosMsg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+  if (axiosMsg) return axiosMsg;
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
+
+export function AuthScreen({ initialMode = 'login' }: { initialMode?: 'login' | 'register' }) {
+  const navigate = useNavigate();
+  const {
+    login,
+    register,
+    resendConfirmation,
+    loginDemo,
+    demoEnabled,
+    supabaseEnabled,
+    authNotice,
+    clearAuthNotice,
+  } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingConfirmEmail, setPendingConfirmEmail] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
 
   const passwordStrength = useMemo(() => {
     if (!password) return { score: 0, label: 'Minimum 8 characters' };
@@ -61,11 +84,29 @@ export function AuthScreen() {
       if (mode === 'login') {
         await login(email, password);
       } else {
-        await register(name, email, password);
+        const res = await register(name, email, password);
+        if (res.needsEmailConfirmation) {
+          setPendingConfirmEmail(res.email ?? email.trim());
+          setPassword('');
+          setMode('login');
+          navigate('/login', { replace: true });
+        }
       }
     } catch (err: unknown) {
-      const axiosMsg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
-      setError(axiosMsg || 'Authentication failed. Check your credentials and try again.');
+      setError(extractAuthError(err, 'Authentication failed. Check your credentials and try again.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!pendingConfirmEmail) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await resendConfirmation(pendingConfirmEmail);
+    } catch (err: unknown) {
+      setError(extractAuthError(err, 'Unable to resend confirmation email.'));
     } finally {
       setSubmitting(false);
     }
@@ -77,11 +118,17 @@ export function AuthScreen() {
     try {
       await loginDemo();
     } catch (err: unknown) {
-      const axiosMsg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
-      setError(axiosMsg || 'Unable to start demo analyst session.');
+      setError(extractAuthError(err, 'Unable to start demo analyst session.'));
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const switchMode = (nextMode: 'login' | 'register') => {
+    setMode(nextMode);
+    setError(null);
+    clearAuthNotice();
+    navigate(nextMode === 'login' ? '/login' : '/signup', { replace: true });
   };
 
   return (
@@ -227,10 +274,7 @@ export function AuthScreen() {
                 type="button"
                 role="tab"
                 aria-selected={mode === 'login'}
-                onClick={() => {
-                  setMode('login');
-                  setError(null);
-                }}
+                onClick={() => switchMode('login')}
                 className={`h-8 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer ${
                   mode === 'login'
                     ? 'bg-white dark:bg-[#121722] text-[#0f172a] dark:text-[#eef2f8] shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:shadow-none'
@@ -243,10 +287,7 @@ export function AuthScreen() {
                 type="button"
                 role="tab"
                 aria-selected={mode === 'register'}
-                onClick={() => {
-                  setMode('register');
-                  setError(null);
-                }}
+                onClick={() => switchMode('register')}
                 className={`h-8 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer ${
                   mode === 'register'
                     ? 'bg-white dark:bg-[#121722] text-[#0f172a] dark:text-[#eef2f8] shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:shadow-none'
@@ -377,6 +418,25 @@ export function AuthScreen() {
                 )}
               </div>
 
+              {authNotice && (
+                <div
+                  role="status"
+                  className="p-3 rounded-lg bg-[#ecfdf5] dark:bg-[#34d399]/10 border border-[#047857]/20 dark:border-[#34d399]/25 text-xs text-[#047857] dark:text-[#34d399] space-y-2"
+                >
+                  <p>{authNotice}</p>
+                  {pendingConfirmEmail && (
+                    <button
+                      type="button"
+                      onClick={handleResend}
+                      disabled={submitting}
+                      className="underline underline-offset-2 font-medium cursor-pointer hover:opacity-80 disabled:opacity-50"
+                    >
+                      Resend confirmation email
+                    </button>
+                  )}
+                </div>
+              )}
+
               {error && (
                 <div
                   role="alert"
@@ -420,7 +480,9 @@ export function AuthScreen() {
         </div>
 
         <div className="text-center lg:text-right text-[11px] font-mono text-[#64748b] dark:text-[#6e7b91]">
-          Signed HS256 sessions · Per-user SQL limits
+          {supabaseEnabled
+            ? 'Supabase Auth · Protected routes · Per-user SQL limits'
+            : 'Signed HS256 sessions · Per-user SQL limits'}
         </div>
       </main>
     </div>

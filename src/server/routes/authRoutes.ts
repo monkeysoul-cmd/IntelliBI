@@ -6,7 +6,9 @@ import {
   DemoModeDisabledError,
   getDefaultDemoUser,
   hashPassword,
+  isSupabaseAuthConfigured,
   requireAuth,
+  revokeSupabaseSession,
   revokeUserTokens,
   signAuthToken,
   verifyDummyPassword,
@@ -157,7 +159,10 @@ router.post('/login', authRateLimiter, async (req, res) => {
 });
 
 router.get('/mode', authRateLimiter, (_req, res) => {
-  res.json({ demoEnabled: config.enableDemoMode });
+  res.json({
+    demoEnabled: config.enableDemoMode,
+    supabaseEnabled: isSupabaseAuthConfigured(),
+  });
 });
 
 router.post('/demo', authRateLimiter, async (_req, res) => {
@@ -186,7 +191,11 @@ router.post('/demo', authRateLimiter, async (_req, res) => {
 
 router.post('/logout', requireAuth, async (req: AuthRequest, res) => {
   try {
-    await revokeUserTokens(req.user!.id);
+    if (req.authProvider === 'supabase' && req.supabaseSessionId) {
+      await revokeSupabaseSession(req.supabaseSessionId, req.tokenExp);
+    } else {
+      await revokeUserTokens(req.user!.id);
+    }
     res.json({ ok: true });
   } catch (err) {
     console.error('Logout error:', err);

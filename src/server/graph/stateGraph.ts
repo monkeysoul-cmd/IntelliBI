@@ -1,4 +1,4 @@
-import type { PGlite } from '@electric-sql/pglite';
+import type { DatabaseClient } from '../db/pglite.ts';
 import type {
   AgentNodeName,
   AgentWorkflowState,
@@ -20,7 +20,7 @@ export const END_NODE = '__END__' as const;
 export type GraphTarget = AgentNodeName | typeof END_NODE;
 
 export interface WorkflowDependencies {
-  pg: PGlite;
+  pg: DatabaseClient;
   analyzeQuery: typeof analyzeUserQuery;
   gatherSchema: typeof gatherSchemaIntelligence;
   generateSql: typeof generateSqlQuery;
@@ -400,7 +400,7 @@ export function buildAnalyticsWorkflow(deps: WorkflowDependencies): StateGraph {
 }
 
 export async function runAnalyticsWorkflow(params: {
-  pg: PGlite;
+  pg: DatabaseClient;
   question: string;
   conversationId: string;
   conversationHistory: ConversationTurn[];

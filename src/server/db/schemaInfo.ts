@@ -1,4 +1,4 @@
-import type { PGlite } from '@electric-sql/pglite';
+import type { DatabaseClient } from './pglite.ts';
 import { config } from '../core/config.ts';
 
 export interface ColumnMetadata {
@@ -47,7 +47,7 @@ const TABLE_DESCRIPTIONS: Record<string, string> = {
     'Payment transactions associated with orders including payment method, settlement status, and settled amount.',
 };
 
-export async function inspectAnalyticsSchema(pg: PGlite): Promise<DatabaseSchemaSnapshot> {
+export async function inspectAnalyticsSchema(pg: DatabaseClient): Promise<DatabaseSchemaSnapshot> {
   const allowedList = config.allowedAnalyticsTables.map((t) => `'${t}'`).join(', ');
 
   const colsRes = await pg.query<{
@@ -138,7 +138,7 @@ export async function inspectAnalyticsSchema(pg: PGlite): Promise<DatabaseSchema
 
   return {
     dialect: 'PostgreSQL',
-    engine: 'PostgreSQL (Embedded PGlite)',
+    engine: pg.engineLabel,
     tables,
     relationships,
   };
