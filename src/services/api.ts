@@ -1,12 +1,17 @@
 import axios from 'axios';
 import type {
   AnalyticsQueryResponse,
+  AuthPreviewInfo,
   CategoryMetricRow,
   DashboardKpis,
   DatabaseStatusInfo,
+  DataMode,
+  LiveConnectorInfo,
   PipelineTraceStep,
   ProductMetricRow,
   QueryHistoryItem,
+  RealDatasetMeta,
+  RealDatasetSummary,
   RecentQuerySummary,
   RegionMetricRow,
   RevenueSeriesPoint,
@@ -89,6 +94,10 @@ export const authApi = {
     );
     return data;
   },
+  async preview(): Promise<AuthPreviewInfo> {
+    const { data } = await apiClient.get<AuthPreviewInfo>('/auth/preview');
+    return data;
+  },
   async logout(tokenOverride?: string | null): Promise<{ ok: boolean }> {
     const token = tokenOverride ?? authTokenMemory;
     const { data } = await apiClient.post<{ ok: boolean }>(
@@ -102,22 +111,45 @@ export const authApi = {
     const { data } = await apiClient.get<{ user: UserProfile; settings: WorkspaceSettings }>('/auth/me');
     return data;
   },
-  async updateSettings(settings: WorkspaceSettings): Promise<{ settings: WorkspaceSettings }> {
+  async updateSettings(
+    settings: Partial<WorkspaceSettings>
+  ): Promise<{ settings: WorkspaceSettings }> {
     const { data } = await apiClient.patch<{ settings: WorkspaceSettings }>('/auth/settings', settings);
     return data;
   },
 };
 
 export const dashboardApi = {
-  async getOverview(): Promise<{ kpis: DashboardKpis; recentQueries: RecentQuerySummary[] }> {
+  async getOverview(): Promise<{
+    dataMode: DataMode;
+    hasData: boolean;
+    kpis: DashboardKpis | null;
+    realSummary: RealDatasetSummary | null;
+    availableYears: string[];
+    dateRangeLabel: string | null;
+    latestYear?: string;
+    recentQueries: RecentQuerySummary[];
+  }> {
     const { data } = await apiClient.get('/dashboard/overview');
+    return data;
+  },
+  async getInsights(): Promise<{
+    dataMode: DataMode;
+    hasData: boolean;
+    datasetName: string | null;
+    summary: string | null;
+    insights: string[];
+    suggestedPrompts: string[];
+    source: 'gemini' | 'statistical';
+  }> {
+    const { data } = await apiClient.get('/dashboard/insights');
     return data;
   },
   async getRevenue(params?: {
     year?: string;
     region?: string;
     category?: string;
-  }): Promise<{ series: RevenueSeriesPoint[] }> {
+  }): Promise<{ dataMode?: DataMode; hasData?: boolean; series: RevenueSeriesPoint[] }> {
     const { data } = await apiClient.get('/dashboard/revenue', { params });
     return data;
   },
@@ -126,7 +158,13 @@ export const dashboardApi = {
     region?: string;
     category?: string;
     limit?: number;
-  }): Promise<{ products: ProductMetricRow[]; categories: string[] }> {
+  }): Promise<{
+    dataMode?: DataMode;
+    hasData?: boolean;
+    products: ProductMetricRow[];
+    categories: string[];
+    realSummary?: RealDatasetSummary | null;
+  }> {
     const { data } = await apiClient.get('/dashboard/products', { params });
     return data;
   },
@@ -134,7 +172,12 @@ export const dashboardApi = {
     year?: string;
     region?: string;
     category?: string;
-  }): Promise<{ regions: RegionMetricRow[]; categories: CategoryMetricRow[] }> {
+  }): Promise<{
+    dataMode?: DataMode;
+    hasData?: boolean;
+    regions: RegionMetricRow[];
+    categories: CategoryMetricRow[];
+  }> {
     const { data } = await apiClient.get('/dashboard/regions', { params });
     return data;
   },
@@ -148,6 +191,7 @@ export const databaseApi = {
   async getSchema(): Promise<{
     dialect: string;
     engine: string;
+    dataMode?: DataMode;
     tables: TableSchemaInfo[];
     relationships: SchemaRelationship[];
   }> {
@@ -161,6 +205,35 @@ export const databaseApi = {
     executionTimeMs: number;
   }> {
     const { data } = await apiClient.get(`/database/tables/${encodeURIComponent(tableName)}/preview`);
+    return data;
+  },
+  async getRealDatasets(): Promise<{
+    dataMode: DataMode;
+    connectors: LiveConnectorInfo[];
+    datasets: RealDatasetMeta[];
+  }> {
+    const { data } = await apiClient.get('/database/real/datasets');
+    return data;
+  },
+  async fetchLiveRealDataset(
+    connector: 'live_crypto' | 'live_fx' | 'live_worldbank'
+  ): Promise<{ dataset: RealDatasetMeta; aiSource: 'gemini' | 'statistical' }> {
+    const { data } = await apiClient.post('/database/real/fetch-live', { connector });
+    return data;
+  },
+  async uploadRealCsv(
+    name: string,
+    csvText: string
+  ): Promise<{ dataset: RealDatasetMeta; aiSource: 'gemini' | 'statistical' }> {
+    const { data } = await apiClient.post('/database/real/upload-csv', { name, csvText });
+    return data;
+  },
+  async activateRealDataset(datasetId: number): Promise<{ ok: boolean }> {
+    const { data } = await apiClient.post(`/database/real/${datasetId}/activate`);
+    return data;
+  },
+  async deleteRealDataset(datasetId: number): Promise<{ ok: boolean }> {
+    const { data } = await apiClient.delete(`/database/real/${datasetId}`);
     return data;
   },
 };

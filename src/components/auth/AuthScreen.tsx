@@ -15,16 +15,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { authApi } from '../../services/api';
+import type { AuthPreviewInfo } from '../../types/api';
 import { Badge, Button, Surface } from '../ui/Primitives';
 import { BrandMark } from '../layout/AppShell';
-
-const SPECIMEN_REGIONS = [
-  { name: 'North America', pct: 100, val: '$412k' },
-  { name: 'Europe', pct: 74, val: '$305k' },
-  { name: 'Asia Pacific', pct: 58, val: '$239k' },
-  { name: 'Latin America', pct: 39, val: '$161k' },
-  { name: 'Middle East & Africa', pct: 26, val: '$106k' },
-];
 
 function extractAuthError(err: unknown, fallback: string): string {
   const axiosMsg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
@@ -54,10 +48,26 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: 'login' | 
   const [error, setError] = useState<string | null>(null);
   const [pendingConfirmEmail, setPendingConfirmEmail] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [preview, setPreview] = useState<AuthPreviewInfo | null>(null);
 
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode]);
+
+  useEffect(() => {
+    let active = true;
+    authApi
+      .preview()
+      .then((res) => {
+        if (active) setPreview(res);
+      })
+      .catch(() => {
+        if (active) setPreview(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const passwordStrength = useMemo(() => {
     if (!password) return { score: 0, label: 'Minimum 8 characters' };
@@ -163,49 +173,57 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: 'login' | 
             </p>
           </div>
 
-          {/* Coded Product Specimen Card */}
+          {/* Live Runtime Telemetry Card */}
           <div className="rounded-xl bg-[#121722] border border-[#eef2f8]/[0.1] shadow-[0_16px_40px_-16px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
             <div className="flex items-center justify-between px-4 py-2.5 bg-[#0b0e16] border-b border-[#eef2f8]/[0.08] text-xs font-mono">
               <div className="flex items-center gap-2 text-[#9aa5b8]">
                 <Terminal className="w-3.5 h-3.5 text-[#3b82f6]" strokeWidth={1.5} />
-                <span className="text-[#eef2f8]">Regional revenue snapshot</span>
+                <span className="text-[#eef2f8]">Live runtime telemetry</span>
               </div>
               <span className="inline-flex items-center gap-1.5 text-[#34d399]">
                 <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.5} />
-                <span>Read-only verified</span>
+                <span>{preview?.connected ? 'Connected' : 'Checking'}</span>
               </span>
             </div>
 
             <div className="p-4 space-y-4">
-              <div className="flex items-baseline justify-between gap-4">
+              <div className="grid grid-cols-2 gap-4 text-xs">
                 <div>
                   <span className="text-[11px] font-mono text-[#6e7b91] block">
-                    Total realized revenue
+                    Database engine
                   </span>
-                  <span className="text-xl font-medium font-mono tabular-nums text-[#eef2f8]">
-                    $1,223,037
+                  <span className="text-sm font-medium font-mono text-[#eef2f8] mt-0.5 block">
+                    {preview ? preview.version : 'Connecting...'}
                   </span>
                 </div>
-                <span className="text-xs font-mono tabular-nums text-[#34d399]">
-                  5 territories · 377 orders
-                </span>
+                <div>
+                  <span className="text-[11px] font-mono text-[#6e7b91] block">
+                    Gemini AI model
+                  </span>
+                  <span className="text-sm font-medium font-mono text-[#34d399] mt-0.5 block">
+                    {preview ? preview.llmModel : 'Checking...'}
+                  </span>
+                </div>
               </div>
 
-              <div className="pt-3 border-t border-[#eef2f8]/[0.08] space-y-2.5">
-                {SPECIMEN_REGIONS.map((reg, idx) => (
-                  <div key={reg.name} className="flex items-center gap-3 text-xs">
-                    <span className="w-32 truncate text-[#9aa5b8]">{reg.name}</span>
-                    <div className="flex-1 h-1.5 rounded-full bg-[#19202e] overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${idx === 0 ? 'bg-[#3b82f6]' : 'bg-[#64748b]'}`}
-                        style={{ width: `${reg.pct}%` }}
-                      />
+              <div className="pt-3 border-t border-[#eef2f8]/[0.08] space-y-2">
+                <span className="text-[11px] font-mono text-[#6e7b91] block">
+                  Live data connectors & CSV analytics
+                </span>
+                {(preview?.liveConnectors ?? []).length > 0 ? (
+                  (preview?.liveConnectors ?? []).map((conn) => (
+                    <div key={conn.id} className="flex items-center justify-between gap-3 text-xs">
+                      <span className="text-[#eef2f8] truncate">{conn.name}</span>
+                      <span className="font-mono text-[11px] text-[#9aa5b8] shrink-0">
+                        {conn.sourceLabel}
+                      </span>
                     </div>
-                    <span className="w-12 text-right font-mono tabular-nums text-[#eef2f8]">
-                      {reg.val}
-                    </span>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  <p className="text-xs text-[#9aa5b8]">
+                    Upload your own CSV, fetch live public market feeds, or enable optional demo data after signing in.
+                  </p>
+                )}
               </div>
             </div>
           </div>

@@ -1,3 +1,5 @@
+export type DataMode = 'real' | 'demo';
+
 export interface UserProfile {
   id: number;
   name: string;
@@ -8,6 +10,67 @@ export interface UserProfile {
 export interface WorkspaceSettings {
   maxRows: number;
   queryTimeoutMs: number;
+  dataMode: DataMode;
+}
+
+export interface RealDatasetKpi {
+  label: string;
+  value: number;
+  format: 'currency' | 'number' | 'percent';
+  meta: string;
+}
+
+export interface RealDatasetSummary {
+  datasetId: number;
+  name: string;
+  sourceType: string;
+  sourceLabel: string;
+  rowCount: number;
+  columns: string[];
+  labelColumn: string;
+  metricColumn: string;
+  isTimeSeries: boolean;
+  kpis: RealDatasetKpi[];
+  series: Array<{ label: string; value: number; secondary?: number }>;
+  segments: Array<{ label: string; value: number; sharePct: number }>;
+  topRows: Record<string, unknown>[];
+  geminiBrief: string | null;
+  geminiInsights: string[];
+  suggestedPrompts: string[];
+}
+
+export interface LiveConnectorInfo {
+  id: 'live_crypto' | 'live_fx' | 'live_worldbank';
+  name: string;
+  sourceLabel: string;
+  description: string;
+}
+
+export interface RealDatasetMeta {
+  id: number;
+  name: string;
+  sourceType: string;
+  sourceLabel: string;
+  columns: string[];
+  rowCount: number;
+  geminiBrief: string | null;
+  geminiInsights: string[];
+  suggestedPrompts: string[];
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface AuthPreviewInfo {
+  connected: boolean;
+  engine: string;
+  version: string;
+  latencyMs: number;
+  llmProvider: string;
+  llmModel: string;
+  aiConfigured: boolean;
+  supabaseEnabled: boolean;
+  demoEnabled: boolean;
+  liveConnectors: Array<{ id: string; name: string; sourceLabel: string }>;
 }
 
 export interface DashboardKpis {
@@ -144,6 +207,8 @@ export interface DatabaseStatusInfo {
   version: string;
   latencyMs: number;
   readOnlyEnforced: boolean;
+  dataMode?: DataMode;
+  activeDatasetName?: string | null;
   tableCount: number;
   totalRecords: number;
   llmProvider: string;

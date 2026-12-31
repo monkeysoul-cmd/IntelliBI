@@ -55,13 +55,14 @@ export function BrandMark() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, settings, switchDataMode, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickAsk, setQuickAsk] = useState('');
   const [dbStatus, setDbStatus] = useState<DatabaseStatusInfo | null>(null);
+  const [switchingMode, setSwitchingMode] = useState(false);
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -96,7 +97,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [settings.dataMode]);
+
+  const handleToggleDataMode = async () => {
+    if (switchingMode) return;
+    setSwitchingMode(true);
+    try {
+      await switchDataMode(settings.dataMode === 'real' ? 'demo' : 'real');
+    } finally {
+      setSwitchingMode(false);
+    }
+  };
 
   const handleQuickSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -267,6 +278,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleDataMode}
+              disabled={switchingMode}
+              title="Toggle between Real Data and optional Demo Data"
+              className={cn(
+                'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-mono border transition-colors duration-150 cursor-pointer disabled:opacity-60',
+                settings.dataMode === 'real'
+                  ? 'border-[#2563eb]/30 bg-[#2563eb]/10 text-[#2563eb] dark:border-[#3b82f6]/35 dark:bg-[#3b82f6]/15 dark:text-[#60a5fa]'
+                  : 'border-[#d97706]/30 bg-[#d97706]/10 text-[#b45309] dark:border-[#fbbf24]/30 dark:bg-[#fbbf24]/10 dark:text-[#fbbf24]'
+              )}
+            >
+              <span
+                className={cn(
+                  'w-1.5 h-1.5 rounded-full shrink-0',
+                  settings.dataMode === 'real'
+                    ? 'bg-[#2563eb] dark:bg-[#3b82f6]'
+                    : 'bg-[#d97706] dark:bg-[#fbbf24]'
+                )}
+              />
+              <span>{settings.dataMode === 'real' ? 'Real Data' : 'Demo Data'}</span>
+            </button>
+
             <NavLink
               to="/data-sources"
               className="hidden sm:inline-flex items-center gap-2 h-8 px-3 rounded-lg text-xs font-mono border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] bg-white dark:bg-[#121722] text-[#475569] dark:text-[#9aa5b8] hover:text-[#0f172a] dark:hover:text-[#eef2f8] hover:border-[#0f172a]/[0.16] dark:hover:border-[#eef2f8]/[0.16] transition-colors duration-150"
