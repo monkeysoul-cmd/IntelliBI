@@ -2,6 +2,9 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { getDb } from '../db/pglite.ts';
+import { getUserWorkspaceSettings } from '../db/realDatasets.ts';
+import { getActiveModelName, hasGeminiKeyConfigured } from '../core/gemini.ts';
+import { LIVE_CONNECTORS } from '../agents/realDataAgent.ts';
 import {
   DemoModeDisabledError,
   getDefaultDemoUser,
@@ -39,26 +42,13 @@ const loginSchema = z.object({
 });
 
 const settingsSchema = z.object({
-  maxRows: z.number().int().min(10).max(1000),
-  queryTimeoutMs: z.number().int().min(1000).max(10000),
+  maxRows: z.number().int().min(10).max(1000).optional(),
+  queryTimeoutMs: z.number().int().min(1000).max(10000).optional(),
+  dataMode: z.enum(['real', 'demo']).optional(),
 });
 
 async function getUserSettings(userId: number) {
-  const pg = await getDb();
-  const res = await pg.query<{ max_rows: number; query_timeout_ms: number }>(
-    'SELECT max_rows, query_timeout_ms FROM app_settings WHERE user_id = $1 LIMIT 1',
-    [userId]
-  );
-  if (res.rows[0]) {
-    return {
-      maxRows: res.rows[0].max_rows,
-      queryTimeoutMs: res.rows[0].query_timeout_ms,
-    };
-  }
-  return {
-    maxRows: config.defaultMaxQueryRows,
-    queryTimeoutMs: config.defaultQueryTimeoutMs,
-  };
+  return getUserWorkspaceSettings(userId);
 }
 
 router.post('/register', authRateLimiter, async (req, res) => {
@@ -165,6 +155,44 @@ router.get('/mode', authRateLimiter, (_req, res) => {
   });
 });
 
+router.get('/preview', authRateLimiter, async (_req, res) => {
+  try {
+    const pg = await getDb();
+    const start = Date.now();
+    const verRes = await pg.query<{ version: string }>('SELECT version()');
+    const latencyMs = Math.max(1, Date.now() - start);
+    res.json({
+      connected: true,
+      engine: pg.engineLabel,
+      version: verRes.rows[0]?.version?.split(' ').slice(0, 2).join(' ') || 'PostgreSQL',
+      latencyMs,
+      llmProvider: config.llmProvider,
+      llmModel: getActiveModelName(),
+      aiConfigured: hasGeminiKeyConfigured(),
+      supabaseEnabled: isSupabaseAuthConfigured(),
+      demoEnabled: config.enableDemoMode,
+      liveConnectors: LIVE_CONNECTORS.map((c) => ({
+        id: c.id,
+        name: c.name,
+        sourceLabel: c.sourceLabel,
+      })),
+    });
+  } catch {
+    res.status(503).json({
+      connected: false,
+      engine: 'PostgreSQL',
+      version: 'Unavailable',
+      latencyMs: 0,
+      llmProvider: config.llmProvider,
+      llmModel: getActiveModelName(),
+      aiConfigured: hasGeminiKeyConfigured(),
+      supabaseEnabled: isSupabaseAuthConfigured(),
+      demoEnabled: config.enableDemoMode,
+      liveConnectors: [],
+    });
+  }
+});
+
 router.post('/demo', authRateLimiter, async (_req, res) => {
   try {
     if (!config.enableDemoMode) {
@@ -221,19 +249,25 @@ router.patch('/settings', requireAuth, async (req: AuthRequest, res) => {
       return;
     }
 
+    const current = await getUserWorkspaceSettings(req.user!.id);
+    const nextMaxRows = parsed.data.maxRows ?? current.maxRows;
+    const nextTimeoutMs = parsed.data.queryTimeoutMs ?? current.queryTimeoutMs;
+    const nextDataMode = parsed.data.dataMode ?? current.dataMode;
+
     const pg = await getDb();
     await pg.query(
-      `INSERT INTO app_settings (user_id, max_rows, query_timeout_ms, updated_at)
-       VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+      `INSERT INTO app_settings (user_id, max_rows, query_timeout_ms, data_mode, updated_at)
+       VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
        ON CONFLICT (user_id)
-       DO UPDATE SET max_rows = EXCLUDED.max_rows, query_timeout_ms = EXCLUDED.query_timeout_ms, updated_at = CURRENT_TIMESTAMP`,
-      [req.user!.id, parsed.data.maxRows, parsed.data.queryTimeoutMs]
+       DO UPDATE SET max_rows = EXCLUDED.max_rows, query_timeout_ms = EXCLUDED.query_timeout_ms, data_mode = EXCLUDED.data_mode, updated_at = CURRENT_TIMESTAMP`,
+      [req.user!.id, nextMaxRows, nextTimeoutMs, nextDataMode]
     );
 
     res.json({
       settings: {
-        maxRows: parsed.data.maxRows,
-        queryTimeoutMs: parsed.data.queryTimeoutMs,
+        maxRows: nextMaxRows,
+        queryTimeoutMs: nextTimeoutMs,
+        dataMode: nextDataMode,
       },
     });
   } catch (err) {

@@ -94,7 +94,7 @@ async function startServer() {
   app.use('/api/auth', express.json({ limit: '16kb' }), authRoutes);
   app.use('/api/dashboard', express.json({ limit: '64kb' }), dashboardRoutes);
   app.use('/api/analytics', express.json({ limit: '256kb' }), analyticsRoutes);
-  app.use('/api/database', express.json({ limit: '64kb' }), databaseRoutes);
+  app.use('/api/database', express.json({ limit: '768kb' }), databaseRoutes);
   app.use('/api/reports', express.json({ limit: '384kb' }), reportsRoutes);
 
   // Unknown API route handler

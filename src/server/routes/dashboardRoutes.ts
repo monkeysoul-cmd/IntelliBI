@@ -1,5 +1,13 @@
 import { Router } from 'express';
 import { getDb } from '../db/pglite.ts';
+import {
+  buildRealDatasetDashboardSummary,
+  getCachedDashboardInsights,
+} from '../agents/realDataAgent.ts';
+import {
+  getActiveRealDataset,
+  getUserWorkspaceSettings,
+} from '../db/realDatasets.ts';
 import { requireAuth, type AuthRequest } from '../core/auth.ts';
 
 const router = Router();
@@ -9,60 +17,7 @@ router.use(requireAuth);
 router.get('/overview', async (req: AuthRequest, res) => {
   try {
     const pg = await getDb();
-
-    // Core KPIs computed directly from live PostgreSQL records
-    const kpiRes = await pg.query<{
-      total_revenue: string;
-      total_orders: string;
-      avg_order_value: string;
-      completed_orders: string;
-      rev_current_quarter: string;
-      rev_prev_quarter: string;
-      orders_current_quarter: string;
-      orders_prev_quarter: string;
-    }>(`
-      SELECT
-        COALESCE(ROUND(SUM(total_amount) FILTER (WHERE order_status <> 'Cancelled'), 2), 0)::text AS total_revenue,
-        COUNT(*) FILTER (WHERE order_status <> 'Cancelled')::text AS total_orders,
-        COALESCE(ROUND(AVG(total_amount) FILTER (WHERE order_status <> 'Cancelled'), 2), 0)::text AS avg_order_value,
-        COUNT(*) FILTER (WHERE order_status = 'Completed')::text AS completed_orders,
-        COALESCE(ROUND(SUM(total_amount) FILTER (WHERE order_status <> 'Cancelled' AND order_date >= DATE '2026-07-01' AND order_date <= DATE '2026-09-30'), 2), 0)::text AS rev_prev_quarter,
-        COALESCE(ROUND(SUM(total_amount) FILTER (WHERE order_status <> 'Cancelled' AND order_date >= DATE '2026-10-01'), 2), 0)::text AS rev_current_quarter,
-        COUNT(*) FILTER (WHERE order_status <> 'Cancelled' AND order_date >= DATE '2026-07-01' AND order_date <= DATE '2026-09-30')::text AS orders_prev_quarter,
-        COUNT(*) FILTER (WHERE order_status <> 'Cancelled' AND order_date >= DATE '2026-10-01')::text AS orders_current_quarter
-      FROM orders
-    `);
-
-    const custRes = await pg.query<{
-      total_customers: string;
-      new_customers_2026: string;
-      active_buyers: string;
-    }>(`
-      SELECT
-        COUNT(*)::text AS total_customers,
-        COUNT(*) FILTER (WHERE created_at >= TIMESTAMP '2026-01-01')::text AS new_customers_2026,
-        (SELECT COUNT(DISTINCT customer_id) FROM orders WHERE order_status <> 'Cancelled')::text AS active_buyers
-      FROM customers
-    `);
-
-    // Compare 2026 YTD vs 2025 equivalent period for YoY growth delta
-    const yoyRes = await pg.query<{
-      rev_2026: string;
-      rev_2025: string;
-      ord_2026: string;
-      ord_2025: string;
-      aov_2026: string;
-      aov_2025: string;
-    }>(`
-      SELECT
-        COALESCE(ROUND(SUM(total_amount) FILTER (WHERE order_status <> 'Cancelled' AND order_date >= DATE '2026-01-01' AND order_date <= DATE '2026-11-20'), 2), 0)::text AS rev_2026,
-        COALESCE(ROUND(SUM(total_amount) FILTER (WHERE order_status <> 'Cancelled' AND order_date >= DATE '2025-01-01' AND order_date <= DATE '2025-11-20'), 2), 0)::text AS rev_2025,
-        COUNT(*) FILTER (WHERE order_status <> 'Cancelled' AND order_date >= DATE '2026-01-01' AND order_date <= DATE '2026-11-20')::text AS ord_2026,
-        COUNT(*) FILTER (WHERE order_status <> 'Cancelled' AND order_date >= DATE '2025-01-01' AND order_date <= DATE '2025-11-20')::text AS ord_2025,
-        COALESCE(ROUND(AVG(total_amount) FILTER (WHERE order_status <> 'Cancelled' AND order_date >= DATE '2026-01-01' AND order_date <= DATE '2026-11-20'), 2), 0)::text AS aov_2026,
-        COALESCE(ROUND(AVG(total_amount) FILTER (WHERE order_status <> 'Cancelled' AND order_date >= DATE '2025-01-01' AND order_date <= DATE '2025-11-20'), 2), 0)::text AS aov_2025
-      FROM orders
-    `);
+    const settings = await getUserWorkspaceSettings(req.user!.id);
 
     const recentQueriesRes = await pg.query<{
       id: number;
@@ -81,41 +36,173 @@ router.get('/overview', async (req: AuthRequest, res) => {
       [req.user!.id]
     );
 
+    const recentQueries = recentQueriesRes.rows.map((r) => ({
+      id: r.id,
+      question: r.question,
+      executionStatus: r.execution_status,
+      executionTimeMs: r.execution_time_ms,
+      rowCount: r.row_count,
+      resultSummary: r.result_summary,
+      createdAt: r.created_at,
+    }));
+
+    if (settings.dataMode === 'real') {
+      const dataset = await getActiveRealDataset(req.user!.id);
+      if (!dataset) {
+        res.json({
+          dataMode: 'real',
+          hasData: false,
+          kpis: null,
+          realSummary: null,
+          availableYears: [],
+          dateRangeLabel: null,
+          recentQueries,
+        });
+        return;
+      }
+
+      const realSummary = buildRealDatasetDashboardSummary(dataset);
+      res.json({
+        dataMode: 'real',
+        hasData: true,
+        kpis: null,
+        realSummary,
+        availableYears: [],
+        dateRangeLabel: dataset.sourceLabel,
+        recentQueries,
+      });
+      return;
+    }
+
+    // Demo Data Mode: compute KPIs and dynamic timeframe metadata directly from PostgreSQL
+    const kpiRes = await pg.query<{
+      total_revenue: string;
+      total_orders: string;
+      avg_order_value: string;
+      completed_orders: string;
+      min_order_date: string | null;
+      max_order_date: string | null;
+    }>(`
+      SELECT
+        COALESCE(ROUND(SUM(total_amount) FILTER (WHERE order_status <> 'Cancelled'), 2), 0)::text AS total_revenue,
+        COUNT(*) FILTER (WHERE order_status <> 'Cancelled')::text AS total_orders,
+        COALESCE(ROUND(AVG(total_amount) FILTER (WHERE order_status <> 'Cancelled'), 2), 0)::text AS avg_order_value,
+        COUNT(*) FILTER (WHERE order_status = 'Completed')::text AS completed_orders,
+        MIN(order_date)::text AS min_order_date,
+        MAX(order_date)::text AS max_order_date
+      FROM orders
+    `);
+
+    const yearsRes = await pg.query<{ yr: string }>(`
+      SELECT DISTINCT EXTRACT(YEAR FROM order_date)::int::text AS yr
+      FROM orders
+      WHERE order_status <> 'Cancelled'
+      ORDER BY yr DESC
+    `);
+
+    const custRes = await pg.query<{
+      total_customers: string;
+      new_customers_latest_year: string;
+      active_buyers: string;
+      latest_year: string;
+    }>(`
+      WITH latest AS (
+        SELECT COALESCE(MAX(EXTRACT(YEAR FROM order_date))::int, 2026) AS yr FROM orders
+      )
+      SELECT
+        COUNT(*)::text AS total_customers,
+        COUNT(*) FILTER (WHERE EXTRACT(YEAR FROM created_at)::int = (SELECT yr FROM latest))::text AS new_customers_latest_year,
+        (SELECT COUNT(DISTINCT customer_id) FROM orders WHERE order_status <> 'Cancelled')::text AS active_buyers,
+        (SELECT yr::text FROM latest) AS latest_year
+      FROM customers
+    `);
+
+    const yoyRes = await pg.query<{
+      rev_cur: string;
+      rev_prev: string;
+      ord_cur: string;
+      ord_prev: string;
+      aov_cur: string;
+      aov_prev: string;
+    }>(`
+      WITH bounds AS (
+        SELECT
+          COALESCE(MAX(order_date), DATE '2026-11-20') AS max_dt
+        FROM orders
+        WHERE order_status <> 'Cancelled'
+      )
+      SELECT
+        COALESCE(ROUND(SUM(total_amount) FILTER (
+          WHERE order_status <> 'Cancelled'
+            AND order_date >= DATE_TRUNC('year', (SELECT max_dt FROM bounds))
+            AND order_date <= (SELECT max_dt FROM bounds)
+        ), 2), 0)::text AS rev_cur,
+        COALESCE(ROUND(SUM(total_amount) FILTER (
+          WHERE order_status <> 'Cancelled'
+            AND order_date >= DATE_TRUNC('year', (SELECT max_dt FROM bounds)) - INTERVAL '1 year'
+            AND order_date <= (SELECT max_dt FROM bounds) - INTERVAL '1 year'
+        ), 2), 0)::text AS rev_prev,
+        COUNT(*) FILTER (
+          WHERE order_status <> 'Cancelled'
+            AND order_date >= DATE_TRUNC('year', (SELECT max_dt FROM bounds))
+            AND order_date <= (SELECT max_dt FROM bounds)
+        )::text AS ord_cur,
+        COUNT(*) FILTER (
+          WHERE order_status <> 'Cancelled'
+            AND order_date >= DATE_TRUNC('year', (SELECT max_dt FROM bounds)) - INTERVAL '1 year'
+            AND order_date <= (SELECT max_dt FROM bounds) - INTERVAL '1 year'
+        )::text AS ord_prev,
+        COALESCE(ROUND(AVG(total_amount) FILTER (
+          WHERE order_status <> 'Cancelled'
+            AND order_date >= DATE_TRUNC('year', (SELECT max_dt FROM bounds))
+            AND order_date <= (SELECT max_dt FROM bounds)
+        ), 2), 0)::text AS aov_cur,
+        COALESCE(ROUND(AVG(total_amount) FILTER (
+          WHERE order_status <> 'Cancelled'
+            AND order_date >= DATE_TRUNC('year', (SELECT max_dt FROM bounds)) - INTERVAL '1 year'
+            AND order_date <= (SELECT max_dt FROM bounds) - INTERVAL '1 year'
+        ), 2), 0)::text AS aov_prev
+      FROM orders
+    `);
+
     const k = kpiRes.rows[0];
     const c = custRes.rows[0];
     const y = yoyRes.rows[0];
 
-    const rev2026 = Number(y.rev_2026);
-    const rev2025 = Number(y.rev_2025);
-    const ord2026 = Number(y.ord_2026);
-    const ord2025 = Number(y.ord_2025);
-    const aov2026 = Number(y.aov_2026);
-    const aov2025 = Number(y.aov_2025);
+    const revCur = Number(y.rev_cur);
+    const revPrev = Number(y.rev_prev);
+    const ordCur = Number(y.ord_cur);
+    const ordPrev = Number(y.ord_prev);
+    const aovCur = Number(y.aov_cur);
+    const aovPrev = Number(y.aov_prev);
 
     const pctDelta = (cur: number, prev: number) =>
       prev > 0 ? Number((((cur - prev) / prev) * 100).toFixed(1)) : 0;
 
+    const dateRangeLabel =
+      k.min_order_date && k.max_order_date
+        ? `${k.min_order_date.slice(0, 7)} – ${k.max_order_date.slice(0, 7)}`
+        : null;
+
     res.json({
+      dataMode: 'demo',
+      hasData: true,
+      availableYears: yearsRes.rows.map((r) => r.yr),
+      dateRangeLabel,
+      latestYear: c.latest_year,
+      realSummary: null,
       kpis: {
         totalRevenue: Number(k.total_revenue),
-        revenueGrowthPct: pctDelta(rev2026, rev2025),
+        revenueGrowthPct: pctDelta(revCur, revPrev),
         totalOrders: Number(k.total_orders),
-        ordersGrowthPct: pctDelta(ord2026, ord2025),
+        ordersGrowthPct: pctDelta(ordCur, ordPrev),
         totalCustomers: Number(c.total_customers),
-        newCustomers2026: Number(c.new_customers_2026),
+        newCustomers2026: Number(c.new_customers_latest_year),
         activeBuyers: Number(c.active_buyers),
         avgOrderValue: Number(k.avg_order_value),
-        aovGrowthPct: pctDelta(aov2026, aov2025),
+        aovGrowthPct: pctDelta(aovCur, aovPrev),
       },
-      recentQueries: recentQueriesRes.rows.map((r) => ({
-        id: r.id,
-        question: r.question,
-        executionStatus: r.execution_status,
-        executionTimeMs: r.execution_time_ms,
-        rowCount: r.row_count,
-        resultSummary: r.result_summary,
-        createdAt: r.created_at,
-      })),
+      recentQueries,
     });
   } catch (err) {
     console.error('Dashboard overview error:', err);
@@ -123,8 +210,111 @@ router.get('/overview', async (req: AuthRequest, res) => {
   }
 });
 
-router.get('/revenue', async (req, res) => {
+router.get('/insights', async (req: AuthRequest, res) => {
   try {
+    const settings = await getUserWorkspaceSettings(req.user!.id);
+
+    if (settings.dataMode === 'real') {
+      const dataset = await getActiveRealDataset(req.user!.id);
+      if (!dataset) {
+        res.json({
+          dataMode: 'real',
+          hasData: false,
+          datasetName: null,
+          summary: null,
+          insights: [],
+          suggestedPrompts: [],
+          source: 'statistical',
+        });
+        return;
+      }
+
+      if (dataset.geminiBrief && dataset.suggestedPrompts.length > 0) {
+        res.json({
+          dataMode: 'real',
+          hasData: true,
+          datasetName: dataset.name,
+          summary: dataset.geminiBrief,
+          insights: dataset.geminiInsights,
+          suggestedPrompts: dataset.suggestedPrompts,
+          source: 'gemini',
+        });
+        return;
+      }
+
+      const fresh = await getCachedDashboardInsights({
+        cacheKey: `real:${req.user!.id}:${dataset.id}`,
+        name: dataset.name,
+        sourceLabel: dataset.sourceLabel,
+        columns: dataset.columns,
+        rows: dataset.rows,
+      });
+
+      res.json({
+        dataMode: 'real',
+        hasData: true,
+        datasetName: dataset.name,
+        ...fresh,
+      });
+      return;
+    }
+
+    // Demo mode live Gemini insights over current regional + monthly PostgreSQL data
+    const pg = await getDb();
+    const regRes = await pg.query<Record<string, unknown>>(`
+      SELECT
+        c.region,
+        COUNT(DISTINCT c.customer_id)::int AS customers,
+        COUNT(o.order_id)::int AS orders,
+        COALESCE(ROUND(SUM(o.total_amount), 2), 0)::float AS revenue
+      FROM customers c
+      LEFT JOIN orders o ON c.customer_id = o.customer_id AND o.order_status <> 'Cancelled'
+      GROUP BY c.region
+      ORDER BY revenue DESC
+    `);
+
+    const fresh = await getCachedDashboardInsights({
+      cacheKey: `demo:${req.user!.id}`,
+      name: 'Demo E-Commerce Warehouse (PostgreSQL)',
+      sourceLabel: 'PostgreSQL Regional & Order Warehouse',
+      columns: ['region', 'customers', 'orders', 'revenue'],
+      rows: regRes.rows,
+    });
+
+    res.json({
+      dataMode: 'demo',
+      hasData: true,
+      datasetName: 'Demo E-Commerce Warehouse',
+      ...fresh,
+    });
+  } catch (err) {
+    console.error('Dashboard insights error:', err);
+    res.status(500).json({ error: 'Unable to generate live Gemini insights.' });
+  }
+});
+
+router.get('/revenue', async (req: AuthRequest, res) => {
+  try {
+    const settings = await getUserWorkspaceSettings(req.user!.id);
+    if (settings.dataMode === 'real') {
+      const dataset = await getActiveRealDataset(req.user!.id);
+      if (!dataset) {
+        res.json({ dataMode: 'real', hasData: false, series: [] });
+        return;
+      }
+      const summary = buildRealDatasetDashboardSummary(dataset);
+      res.json({
+        dataMode: 'real',
+        hasData: true,
+        series: summary.series.map((s) => ({
+          month: s.label,
+          revenue: s.value,
+          orders: s.secondary ?? 0,
+        })),
+      });
+      return;
+    }
+
     const pg = await getDb();
     const year = typeof req.query.year === 'string' ? req.query.year : 'all';
     const region = typeof req.query.region === 'string' ? req.query.region : 'all';
@@ -133,7 +323,7 @@ router.get('/revenue', async (req, res) => {
     const params: unknown[] = [];
     const conditions: string[] = ["o.order_status <> 'Cancelled'"];
 
-    if (year === '2025' || year === '2026') {
+    if (/^\d{4}$/.test(year)) {
       params.push(Number(year));
       conditions.push(`EXTRACT(YEAR FROM o.order_date) = $${params.length}`);
     }
@@ -179,15 +369,28 @@ router.get('/revenue', async (req, res) => {
         `;
 
     const result = await pg.query(sql, params);
-    res.json({ series: result.rows });
+    res.json({ dataMode: 'demo', hasData: true, series: result.rows });
   } catch (err) {
     console.error('Dashboard revenue error:', err);
     res.status(500).json({ error: 'Failed to load revenue analytics.' });
   }
 });
 
-router.get('/products', async (req, res) => {
+router.get('/products', async (req: AuthRequest, res) => {
   try {
+    const settings = await getUserWorkspaceSettings(req.user!.id);
+    if (settings.dataMode === 'real') {
+      const dataset = await getActiveRealDataset(req.user!.id);
+      res.json({
+        dataMode: 'real',
+        hasData: Boolean(dataset),
+        products: [],
+        categories: [],
+        realSummary: dataset ? buildRealDatasetDashboardSummary(dataset) : null,
+      });
+      return;
+    }
+
     const pg = await getDb();
     const year = typeof req.query.year === 'string' ? req.query.year : 'all';
     const region = typeof req.query.region === 'string' ? req.query.region : 'all';
@@ -200,7 +403,7 @@ router.get('/products', async (req, res) => {
     const params: unknown[] = [];
     const conditions: string[] = ["o.order_status <> 'Cancelled'"];
 
-    if (year === '2025' || year === '2026') {
+    if (/^\d{4}$/.test(year)) {
       params.push(Number(year));
       conditions.push(`EXTRACT(YEAR FROM o.order_date) = $${params.length}`);
     }
@@ -247,6 +450,8 @@ router.get('/products', async (req, res) => {
     );
 
     res.json({
+      dataMode: 'demo',
+      hasData: true,
       products: result.rows,
       categories: categoriesRes.rows.map((r) => r.category),
     });
@@ -256,8 +461,31 @@ router.get('/products', async (req, res) => {
   }
 });
 
-router.get('/regions', async (req, res) => {
+router.get('/regions', async (req: AuthRequest, res) => {
   try {
+    const settings = await getUserWorkspaceSettings(req.user!.id);
+    if (settings.dataMode === 'real') {
+      const dataset = await getActiveRealDataset(req.user!.id);
+      if (!dataset) {
+        res.json({ dataMode: 'real', hasData: false, regions: [], categories: [] });
+        return;
+      }
+      const summary = buildRealDatasetDashboardSummary(dataset);
+      res.json({
+        dataMode: 'real',
+        hasData: true,
+        regions: summary.segments.map((s) => ({
+          region: s.label,
+          customers: 1,
+          orders: 1,
+          revenue: s.value,
+          avg_order_value: s.value,
+        })),
+        categories: [],
+      });
+      return;
+    }
+
     const pg = await getDb();
     const year = typeof req.query.year === 'string' ? req.query.year : 'all';
     const region = typeof req.query.region === 'string' ? req.query.region : 'all';
@@ -266,7 +494,7 @@ router.get('/regions', async (req, res) => {
     const params: unknown[] = [];
     const conditions: string[] = ["o.order_status <> 'Cancelled'"];
 
-    if (year === '2025' || year === '2026') {
+    if (/^\d{4}$/.test(year)) {
       params.push(Number(year));
       conditions.push(`EXTRACT(YEAR FROM o.order_date) = $${params.length}`);
     }
@@ -309,7 +537,7 @@ router.get('/regions', async (req, res) => {
 
     const catParams: unknown[] = [];
     const catConditions: string[] = ["o.order_status <> 'Cancelled'"];
-    if (year === '2025' || year === '2026') {
+    if (/^\d{4}$/.test(year)) {
       catParams.push(Number(year));
       catConditions.push(`EXTRACT(YEAR FROM o.order_date) = $${catParams.length}`);
     }
@@ -334,6 +562,8 @@ router.get('/regions', async (req, res) => {
     );
 
     res.json({
+      dataMode: 'demo',
+      hasData: true,
       regions: result.rows,
       categories: catBreakdown.rows,
     });

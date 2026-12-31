@@ -2,11 +2,16 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { getDb } from '../db/pglite.ts';
+import {
+  getActiveRealDataset,
+  getUserWorkspaceSettings,
+} from '../db/realDatasets.ts';
+import { runRealDatasetQueryWorkflow } from '../agents/realDataAgent.ts';
 import { requireAuth, type AuthRequest } from '../core/auth.ts';
 import { config } from '../core/config.ts';
 import { formatGeminiError, isAbortError } from '../core/gemini.ts';
 import { runAnalyticsWorkflow } from '../graph/stateGraph.ts';
-import type { ConversationTurn, GraphStreamEvent } from '../agents/types.ts';
+import type { AgentWorkflowState, ConversationTurn, GraphStreamEvent } from '../agents/types.ts';
 
 const router = Router();
 
@@ -44,17 +49,64 @@ let activeAnalyticsWorkflows = 0;
 router.use(requireAuth);
 
 async function getLimitsForUser(userId: number) {
-  const pg = await getDb();
-  const res = await pg.query<{ max_rows: number; query_timeout_ms: number }>(
-    'SELECT max_rows, query_timeout_ms FROM app_settings WHERE user_id = $1 LIMIT 1',
-    [userId]
-  );
-  const rawTimeout = res.rows[0]?.query_timeout_ms ?? config.defaultQueryTimeoutMs;
-  const rawMaxRows = res.rows[0]?.max_rows ?? config.defaultMaxQueryRows;
+  const settings = await getUserWorkspaceSettings(userId);
   return {
-    maxRows: Math.min(Math.max(rawMaxRows, 10), 1000),
-    timeoutMs: Math.min(Math.max(rawTimeout, 1000), 10000),
+    maxRows: settings.maxRows,
+    timeoutMs: settings.queryTimeoutMs,
+    dataMode: settings.dataMode,
   };
+}
+
+async function executeAnalyticsForUser(params: {
+  userId: number;
+  question: string;
+  conversationId: string;
+  conversationHistory: ConversationTurn[];
+  abortSignal?: AbortSignal;
+  onEvent?: (event: GraphStreamEvent) => void;
+}): Promise<AgentWorkflowState> {
+  const { maxRows, timeoutMs, dataMode } = await getLimitsForUser(params.userId);
+  if (dataMode === 'real') {
+    const dataset = await getActiveRealDataset(params.userId);
+    if (!dataset) {
+      return {
+        question: params.question,
+        conversationId: params.conversationId,
+        conversationHistory: params.conversationHistory,
+        maxRows,
+        timeoutMs,
+        abortSignal: params.abortSignal,
+        retryCount: 0,
+        maxRetries: 0,
+        lastError: null,
+        executionStatus: 'clarification',
+        finalAnswer:
+          'No active real dataset is loaded yet. Fetch live real-world data or upload a CSV on Overview / Data Sources, or toggle Demo Data ON in Settings.',
+        trace: [],
+      };
+    }
+    return runRealDatasetQueryWorkflow({
+      question: params.question,
+      conversationId: params.conversationId,
+      conversationHistory: params.conversationHistory,
+      dataset,
+      maxRows,
+      abortSignal: params.abortSignal,
+      onEvent: params.onEvent,
+    });
+  }
+
+  const pg = await getDb();
+  return runAnalyticsWorkflow({
+    pg,
+    question: params.question,
+    conversationId: params.conversationId,
+    conversationHistory: params.conversationHistory,
+    maxRows,
+    timeoutMs,
+    abortSignal: params.abortSignal,
+    onEvent: params.onEvent,
+  });
 }
 
 async function persistQueryHistory(
@@ -176,18 +228,14 @@ router.post('/query', aiRateLimiter, async (req: AuthRequest, res) => {
 
   activeAnalyticsWorkflows++;
   try {
-    const pg = await getDb();
-    const { maxRows, timeoutMs } = await getLimitsForUser(req.user!.id);
     const conversationId = parsed.data.conversationId || `conv-${Date.now()}`;
     const history: ConversationTurn[] = parsed.data.conversationHistory ?? [];
 
-    const state = await runAnalyticsWorkflow({
-      pg,
+    const state = await executeAnalyticsForUser({
+      userId: req.user!.id,
       question: parsed.data.question,
       conversationId,
       conversationHistory: history,
-      maxRows,
-      timeoutMs,
       abortSignal: abortController.signal,
     });
 
@@ -253,18 +301,14 @@ router.post('/query/stream', aiRateLimiter, async (req: AuthRequest, res) => {
 
   activeAnalyticsWorkflows++;
   try {
-    const pg = await getDb();
-    const { maxRows, timeoutMs } = await getLimitsForUser(req.user!.id);
     const conversationId = parsed.data.conversationId || `conv-${Date.now()}`;
     const history: ConversationTurn[] = parsed.data.conversationHistory ?? [];
 
-    const state = await runAnalyticsWorkflow({
-      pg,
+    const state = await executeAnalyticsForUser({
+      userId: req.user!.id,
       question: parsed.data.question,
       conversationId,
       conversationHistory: history,
-      maxRows,
-      timeoutMs,
       abortSignal: abortController.signal,
       onEvent: sendEvent,
     });

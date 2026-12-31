@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authApi, getAuthToken, setAuthToken } from '../services/api';
 import { isSupabaseConfigured, supabase } from '../utils/supabase';
-import type { UserProfile, WorkspaceSettings } from '../types/api';
+import type { DataMode, UserProfile, WorkspaceSettings } from '../types/api';
 
 export interface RegisterResult {
   needsEmailConfirmation: boolean;
@@ -22,12 +22,14 @@ interface AuthContextValue {
   resendConfirmation: (email: string) => Promise<void>;
   loginDemo: () => Promise<void>;
   logout: () => void;
-  updateSettings: (settings: WorkspaceSettings) => Promise<void>;
+  updateSettings: (settings: Partial<WorkspaceSettings>) => Promise<void>;
+  switchDataMode: (dataMode: DataMode) => Promise<void>;
 }
 
 const DEFAULT_SETTINGS: WorkspaceSettings = {
   maxRows: 250,
   queryTimeoutMs: 5000,
+  dataMode: 'real',
 };
 
 function formatSupabaseAuthError(error: { code?: string; message?: string }): string {
@@ -251,8 +253,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsSignedOut(true);
   };
 
-  const updateSettings = async (next: WorkspaceSettings) => {
+  const updateSettings = async (next: Partial<WorkspaceSettings>) => {
     const res = await authApi.updateSettings(next);
+    setSettings(res.settings);
+  };
+
+  const switchDataMode = async (dataMode: DataMode) => {
+    const res = await authApi.updateSettings({ dataMode });
     setSettings(res.settings);
   };
 
@@ -273,6 +280,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginDemo,
         logout,
         updateSettings,
+        switchDataMode,
       }}
     >
       {children}

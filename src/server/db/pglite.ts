@@ -281,8 +281,27 @@ CREATE TABLE IF NOT EXISTS app_settings (
   user_id INTEGER PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
   max_rows INTEGER NOT NULL DEFAULT 250,
   query_timeout_ms INTEGER NOT NULL DEFAULT 5000,
+  data_mode VARCHAR(20) NOT NULL DEFAULT 'real',
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS app_custom_datasets (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  name VARCHAR(140) NOT NULL,
+  source_type VARCHAR(40) NOT NULL,
+  source_label VARCHAR(200) NOT NULL,
+  columns_json JSONB NOT NULL,
+  rows_json JSONB NOT NULL,
+  row_count INTEGER NOT NULL DEFAULT 0,
+  gemini_brief TEXT,
+  gemini_insights JSONB,
+  suggested_prompts JSONB,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_custom_datasets_user ON app_custom_datasets(user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS app_query_history (
   id SERIAL PRIMARY KEY,
@@ -377,10 +396,27 @@ async function initializeSchemaAndSeed(pg: DatabaseClient): Promise<void> {
   await pg.exec(`
     ALTER TABLE app_users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE app_users ADD COLUMN IF NOT EXISTS supabase_uid TEXT UNIQUE;
+    ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS data_mode VARCHAR(20) NOT NULL DEFAULT 'real';
     CREATE TABLE IF NOT EXISTS app_revoked_sessions (
       session_id TEXT PRIMARY KEY,
       expires_at BIGINT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS app_custom_datasets (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+      name VARCHAR(140) NOT NULL,
+      source_type VARCHAR(40) NOT NULL,
+      source_label VARCHAR(200) NOT NULL,
+      columns_json JSONB NOT NULL,
+      rows_json JSONB NOT NULL,
+      row_count INTEGER NOT NULL DEFAULT 0,
+      gemini_brief TEXT,
+      gemini_insights JSONB,
+      suggested_prompts JSONB,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_app_custom_datasets_user ON app_custom_datasets(user_id, created_at DESC);
     DO $$
     DECLARE t TEXT;
     BEGIN
@@ -406,8 +442,8 @@ async function initializeSchemaAndSeed(pg: DatabaseClient): Promise<void> {
         END IF;
       END LOOP;
     END $$;
-    REVOKE ALL ON TABLE app_users, app_revoked_sessions, app_settings, app_query_history, app_reports FROM PUBLIC;
-    REVOKE ALL ON TABLE app_users, app_revoked_sessions, app_settings, app_query_history, app_reports FROM analytics_reader;
+    REVOKE ALL ON TABLE app_users, app_revoked_sessions, app_settings, app_custom_datasets, app_query_history, app_reports FROM PUBLIC;
+    REVOKE ALL ON TABLE app_users, app_revoked_sessions, app_settings, app_custom_datasets, app_query_history, app_reports FROM analytics_reader;
     REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
     REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM analytics_reader;
     GRANT USAGE ON SCHEMA public TO analytics_reader;
@@ -420,6 +456,7 @@ async function initializeSchemaAndSeed(pg: DatabaseClient): Promise<void> {
     ALTER TABLE app_users ENABLE ROW LEVEL SECURITY;
     ALTER TABLE app_revoked_sessions ENABLE ROW LEVEL SECURITY;
     ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE app_custom_datasets ENABLE ROW LEVEL SECURITY;
     ALTER TABLE app_query_history ENABLE ROW LEVEL SECURITY;
     ALTER TABLE app_reports ENABLE ROW LEVEL SECURITY;
   `);
@@ -446,8 +483,8 @@ async function initializeSchemaAndSeed(pg: DatabaseClient): Promise<void> {
       }
       if (demoUserId) {
         await pg.query(
-          `INSERT INTO app_settings (user_id, max_rows, query_timeout_ms)
-           VALUES ($1, $2, $3)
+          `INSERT INTO app_settings (user_id, max_rows, query_timeout_ms, data_mode)
+           VALUES ($1, $2, $3, 'demo')
            ON CONFLICT (user_id) DO NOTHING`,
           [demoUserId, config.defaultMaxQueryRows, config.defaultQueryTimeoutMs]
         );
