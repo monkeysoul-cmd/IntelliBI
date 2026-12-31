@@ -7,11 +7,12 @@ import type { DatabaseStatusInfo } from '../types/api';
 import { Button, Surface } from '../components/ui/Primitives';
 
 export function SettingsPage() {
-  const { user, settings, updateSettings, logout } = useAuth();
+  const { user, settings, updateSettings, switchDataMode, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const [maxRows, setMaxRows] = useState(settings.maxRows);
   const [queryTimeoutMs, setQueryTimeoutMs] = useState(settings.queryTimeoutMs);
   const [saving, setSaving] = useState(false);
+  const [switchingMode, setSwitchingMode] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<DatabaseStatusInfo | null>(null);
@@ -75,6 +76,67 @@ export function SettingsPage() {
           SQL execution guardrails, appearance, and account session
         </p>
       </div>
+
+      {/* Data Source Mode */}
+      <Surface className="p-6 flex flex-wrap items-center justify-between gap-4 stagger-1">
+        <div>
+          <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
+            Workspace data source
+          </h2>
+          <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-0.5">
+            Use live fetched/uploaded real datasets or switch on the optional sample e-commerce warehouse
+          </p>
+        </div>
+
+        <div
+          className="inline-flex items-center p-1 rounded-lg bg-[#ebeef4] dark:bg-[#19202e] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]"
+          role="tablist"
+          aria-label="Workspace data mode"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={settings.dataMode === 'real'}
+            disabled={switchingMode}
+            onClick={async () => {
+              setSwitchingMode(true);
+              try {
+                await switchDataMode('real');
+              } finally {
+                setSwitchingMode(false);
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 h-7 px-3 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer ${
+              settings.dataMode === 'real'
+                ? 'bg-white text-[#0f172a] dark:bg-[#121722] dark:text-[#eef2f8] shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-none'
+                : 'text-[#64748b] dark:text-[#6e7b91] hover:text-[#0f172a] dark:hover:text-[#eef2f8]'
+            }`}
+          >
+            <span>Real Data</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={settings.dataMode === 'demo'}
+            disabled={switchingMode}
+            onClick={async () => {
+              setSwitchingMode(true);
+              try {
+                await switchDataMode('demo');
+              } finally {
+                setSwitchingMode(false);
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 h-7 px-3 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer ${
+              settings.dataMode === 'demo'
+                ? 'bg-white text-[#0f172a] dark:bg-[#121722] dark:text-[#eef2f8] shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-none'
+                : 'text-[#64748b] dark:text-[#6e7b91] hover:text-[#0f172a] dark:hover:text-[#eef2f8]'
+            }`}
+          >
+            <span>Demo Data (Optional)</span>
+          </button>
+        </div>
+      </Surface>
 
       {/* Query Execution Guardrails */}
       <Surface className="p-6 space-y-4 stagger-1">

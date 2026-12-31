@@ -202,22 +202,22 @@ export async function fetchLivePublicDataset(connector: LiveConnectorId): Promis
       price_change_percentage_24h?: number;
     }>;
     const columns = [
-      'rank',
       'asset_name',
       'symbol',
-      'price_usd',
       'market_cap_usd',
+      'price_usd',
       'volume_24h_usd',
       'change_24h_pct',
+      'rank',
     ];
     const rows = items.slice(0, 25).map((item, idx) => ({
-      rank: Number(item.market_cap_rank ?? idx + 1),
       asset_name: String(item.name ?? 'Unknown'),
       symbol: String(item.symbol ?? '').toUpperCase(),
-      price_usd: Number((item.current_price ?? 0).toFixed(4)),
       market_cap_usd: Math.round(item.market_cap ?? 0),
+      price_usd: Number((item.current_price ?? 0).toFixed(4)),
       volume_24h_usd: Math.round(item.total_volume ?? 0),
       change_24h_pct: Number((item.price_change_percentage_24h ?? 0).toFixed(2)),
+      rank: Number(item.market_cap_rank ?? idx + 1),
     }));
     return {
       name: 'Global Crypto Markets (Live)',
@@ -350,26 +350,28 @@ Rules:
 3. Provide 3 crisp insights grounded in the numbers.
 4. Provide 4 to 6 short, practical business intelligence questions a user can ask about THIS dataset.`;
 
-    const response = await withGeminiRetry(() =>
-      ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          systemInstruction:
-            'You are IntelliBI Executive Insights Engine. Return valid JSON grounded strictly in the provided dataset.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              brief: { type: Type.STRING },
-              insights: { type: Type.ARRAY, items: { type: Type.STRING } },
-              suggestedPrompts: { type: Type.ARRAY, items: { type: Type.STRING } },
+    const response = await withGeminiRetry(
+      () =>
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction:
+              'You are IntelliBI Executive Insights Engine. Return valid JSON grounded strictly in the provided dataset.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                brief: { type: Type.STRING },
+                insights: { type: Type.ARRAY, items: { type: Type.STRING } },
+                suggestedPrompts: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: ['brief', 'insights', 'suggestedPrompts'],
             },
-            required: ['brief', 'insights', 'suggestedPrompts'],
           },
-        },
-      })
+        }),
+      3
     );
 
     const parsed = parseGeminiJson<{
@@ -864,7 +866,6 @@ Rules:
   const finalResp = await generateFinalResponse(
     params.question,
     `Dataset: ${params.dataset.name} (${params.dataset.sourceLabel})`,
-    executed.columns,
     executed.rows,
     dataAnalysis,
     viz,
@@ -923,9 +924,11 @@ export async function getCachedDashboardInsights(params: {
     suggestedPrompts: result.suggestedPrompts,
     source: result.source,
   };
-  dashboardInsightsCache.set(params.cacheKey, {
-    expiresAt: Date.now() + 5 * 60 * 1000,
-    payload,
-  });
+  if (result.source === 'gemini') {
+    dashboardInsightsCache.set(params.cacheKey, {
+      expiresAt: Date.now() + 5 * 60 * 1000,
+      payload,
+    });
+  }
   return payload;
 }

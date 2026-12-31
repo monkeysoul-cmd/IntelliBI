@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   BookmarkPlus,
   Check,
+  Database,
   Download,
   FileDown,
   Lightbulb,
@@ -12,28 +13,26 @@ import {
   RefreshCw,
   Send,
   ShieldAlert,
+  Sparkles,
   Target,
   ThumbsDown,
   ThumbsUp,
 } from 'lucide-react';
-import { analyticsApi, reportsApi } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { analyticsApi, dashboardApi, reportsApi } from '../services/api';
 import type { AnalyticsQueryResponse, PipelineTraceStep } from '../types/api';
-import { Button, Keycap, Surface } from '../components/ui/Primitives';
+import { Badge, Button, Keycap, Surface } from '../components/ui/Primitives';
 import { DynamicChart } from '../components/charts/DynamicChart';
 import { AgentPipelineTrace } from '../components/analyst/AgentPipelineTrace';
 import { downloadCsvFile, exportReportToPdf } from '../utils/formatters';
 
-const SUGGESTED_QUESTIONS = [
-  { label: 'Revenue trends', q: 'What was our total revenue this month compared to last month?' },
-  { label: 'Product margin', q: 'Which products generated the highest revenue and margins?' },
-  { label: 'Regional share', q: 'Which region has the highest customer acquisition and order volume?' },
-  { label: 'Quarterly sales', q: 'Compare quarterly sales trends between 2025 and 2026.' },
-  { label: 'Churn risk', q: 'Identify customers whose purchases have declined or ceased.' },
-  { label: 'Average ticket', q: 'What is the average order value by region and category?' },
-];
-
 export function AnalystPage() {
+  const navigate = useNavigate();
+  const { settings, switchDataMode } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [suggestedQuestions, setSuggestedQuestions] = useState<string[]>([]);
+  const [activeDatasetName, setActiveDatasetName] = useState<string | null>(null);
+  const [hasActiveData, setHasActiveData] = useState<boolean>(true);
   const [conversationId, setConversationId] = useState(() => `conv-${Date.now()}`);
   const [messages, setMessages] = useState<AnalyticsQueryResponse[]>([]);
   const [input, setInput] = useState('');
@@ -53,6 +52,24 @@ export function AnalystPage() {
       abortControllerRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    dashboardApi
+      .getInsights()
+      .then((res) => {
+        if (!active) return;
+        setHasActiveData(res.hasData);
+        setActiveDatasetName(res.datasetName);
+        setSuggestedQuestions(res.suggestedPrompts ?? []);
+      })
+      .catch(() => {
+        if (active) setSuggestedQuestions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [settings.dataMode]);
 
   const runQuestion = useCallback(
     async (
@@ -261,11 +278,18 @@ export function AnalystPage() {
       {/* Page Title & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-medium text-[#0f172a] dark:text-[#eef2f8]">
-            AI Business Analyst
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-medium text-[#0f172a] dark:text-[#eef2f8]">
+              AI Business Analyst
+            </h1>
+            <Badge variant={settings.dataMode === 'real' ? 'blue' : 'amber'} dot>
+              {settings.dataMode === 'real' ? 'Real Data' : 'Demo Data'}
+            </Badge>
+          </div>
           <p className="text-sm text-[#64748b] dark:text-[#6e7b91] mt-1">
-            Natural-language insights and interactive charts powered by live PostgreSQL data
+            {activeDatasetName
+              ? `Natural-language insights grounded in ${activeDatasetName}`
+              : 'Natural-language insights and interactive charts powered by Gemini'}
           </p>
         </div>
 
@@ -277,40 +301,56 @@ export function AnalystPage() {
         )}
       </div>
 
-      {/* Empty State Welcome & Prompt Deck */}
+      {/* Empty State Welcome & Dynamic Gemini Prompt Deck */}
       {messages.length === 0 && !isStreaming && (
         <Surface variant="elevated" className="p-6 sm:p-7 space-y-6 stagger-1">
           <div className="max-w-2xl space-y-2">
             <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
-              Query the PostgreSQL dataset in plain English
+              {settings.dataMode === 'real' && !hasActiveData
+                ? 'Load real data or switch on Demo Data to start querying'
+                : `Ask anything about ${activeDatasetName || 'your active dataset'} in plain English`}
             </h2>
             <p className="text-sm text-[#475569] dark:text-[#9aa5b8] leading-relaxed">
-              Each inquiry runs through a 9-node verification graph that inspects schema relationships, generates read-only SQL, checks AST constraints, executes in a bounded transaction, and summarizes exact results.
+              {settings.dataMode === 'real'
+                ? 'Gemini plans structured aggregations over your uploaded CSV or live market dataset, computes verified statistics, chooses the right visualization, and summarizes exact figures.'
+                : 'Each inquiry runs through a 9-node verification graph that inspects schema relationships, generates read-only SQL, checks AST constraints, executes in a bounded transaction, and summarizes exact results.'}
             </p>
           </div>
 
-          <div className="space-y-3">
-            <span className="text-xs text-[#64748b] dark:text-[#6e7b91] block">
-              Suggested inquiries
-            </span>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {SUGGESTED_QUESTIONS.map((item) => (
-                <button
-                  key={item.q}
-                  type="button"
-                  onClick={() => runQuestion(item.q, messages)}
-                  className="p-4 text-left rounded-lg border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] bg-[#f4f6f9] dark:bg-[#0b0e16] hover:border-[#0f172a]/[0.18] dark:hover:border-[#eef2f8]/[0.18] transition-colors duration-150 cursor-pointer group"
-                >
-                  <span className="text-xs font-mono text-[#2563eb] dark:text-[#3b82f6] block mb-1">
-                    {item.label}
-                  </span>
-                  <span className="text-xs text-[#0f172a] dark:text-[#eef2f8] leading-snug block">
-                    {item.q}
-                  </span>
-                </button>
-              ))}
+          {settings.dataMode === 'real' && !hasActiveData ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button variant="primary" size="sm" onClick={() => navigate('/data-sources')}>
+                <Sparkles className="w-4 h-4" strokeWidth={1.5} />
+                <span>Fetch live data or upload CSV</span>
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => switchDataMode('demo')}>
+                <Database className="w-4 h-4" strokeWidth={1.5} />
+                <span>Use Demo Data</span>
+              </Button>
             </div>
-          </div>
+          ) : (
+            suggestedQuestions.length > 0 && (
+              <div className="space-y-3">
+                <span className="text-xs text-[#64748b] dark:text-[#6e7b91] block">
+                  Gemini suggested inquiries
+                </span>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {suggestedQuestions.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => runQuestion(q, messages)}
+                      className="p-4 text-left rounded-lg border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] bg-[#f4f6f9] dark:bg-[#0b0e16] hover:border-[#0f172a]/[0.18] dark:hover:border-[#eef2f8]/[0.18] transition-colors duration-150 cursor-pointer group"
+                    >
+                      <span className="text-xs text-[#0f172a] dark:text-[#eef2f8] leading-snug block">
+                        {q}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          )}
         </Surface>
       )}
 

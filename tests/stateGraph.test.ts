@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getDb } from '../src/server/db/pglite';
 import { requireAuth, signAuthToken, verifyAuthToken, verifySupabaseAccessToken } from '../src/server/core/auth';
+import { buildRealDatasetDashboardSummary, parseCsvText } from '../src/server/agents/realDataAgent';
 import { analyzeUserQuery } from '../src/server/agents/queryAnalyzer';
 import { buildAnalyticsWorkflow } from '../src/server/graph/stateGraph';
 import { gatherSchemaIntelligence } from '../src/server/agents/schemaIntelligence';
@@ -412,4 +413,37 @@ test('verifySupabaseAccessToken rejects malformed or forged tokens and requireAu
   assert.equal(statusCode, 401);
   assert.equal(nextCalled, false);
   assert.ok(body && typeof body === 'object' && 'error' in body);
+});
+
+test('parseCsvText and buildRealDatasetDashboardSummary parse quoted CSVs and build dynamic metrics', () => {
+  const csv = [
+    'Region,Total Revenue,Orders',
+    '"North, America","$1,250.50",12',
+    'Europe,"$840.00",8',
+  ].join('\n');
+
+  const parsed = parseCsvText(csv);
+  assert.deepEqual(parsed.columns, ['region', 'total_revenue', 'orders']);
+  assert.equal(parsed.rows.length, 2);
+  assert.equal(parsed.rows[0].region, 'North, America');
+  assert.equal(parsed.rows[0].total_revenue, 1250.5);
+  assert.equal(parsed.rows[1].orders, 8);
+
+  const summary = buildRealDatasetDashboardSummary({
+    id: 1,
+    name: 'Q4 Regional Sales',
+    sourceType: 'csv_upload',
+    sourceLabel: 'User CSV Upload',
+    columns: parsed.columns,
+    rows: parsed.rows,
+    rowCount: parsed.rows.length,
+    geminiBrief: null,
+    geminiInsights: [],
+    suggestedPrompts: [],
+    isActive: true,
+    createdAt: '2026-12-31T00:00:00Z',
+  });
+  assert.ok(summary.kpis.length >= 2);
+  assert.equal(summary.segments[0].label, 'North, America');
+  assert.equal(summary.segments[0].value, 1250.5);
 });

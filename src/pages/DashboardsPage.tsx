@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Area,
   AreaChart,
@@ -14,27 +15,27 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Download, Filter, RotateCcw } from 'lucide-react';
+import { Database, Download, Filter, RotateCcw, Sparkles } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { dashboardApi } from '../services/api';
 import type {
   CategoryMetricRow,
   ProductMetricRow,
+  RealDatasetSummary,
   RegionMetricRow,
   RevenueSeriesPoint,
 } from '../types/api';
 import { Badge, Button, Skeleton, Surface } from '../components/ui/Primitives';
-import { downloadCsvFile, formatCurrency, formatNumber } from '../utils/formatters';
+import {
+  downloadCsvFile,
+  formatCellValue,
+  formatColumnHeader,
+  formatCurrency,
+  formatNumber,
+  formatPercent,
+} from '../utils/formatters';
 
 const CATEGORY_PALETTE = ['#2563eb', '#0284c7', '#475569', '#64748b', '#94a3b8', '#334155'];
-
-const REGIONS = [
-  'all',
-  'North America',
-  'Europe',
-  'Asia Pacific',
-  'Latin America',
-  'Middle East & Africa',
-];
 
 type RevenueMetricKey = 'revenue' | 'orders' | 'avg_order_value' | 'gross_profit';
 type RegionMetricKey = 'revenue' | 'avg_order_value' | 'orders';
@@ -143,9 +144,16 @@ function CategoryChartTooltip({
 }
 
 export function DashboardsPage() {
-  const [year, setYear] = useState<'all' | '2026' | '2025'>('all');
+  const navigate = useNavigate();
+  const { settings, switchDataMode } = useAuth();
+  const [year, setYear] = useState<string>('all');
   const [region, setRegion] = useState<string>('all');
   const [category, setCategory] = useState<string>('all');
+
+  const [availableYears, setAvailableYears] = useState<string[]>([]);
+  const [regionsList, setRegionsList] = useState<string[]>([]);
+  const [hasData, setHasData] = useState<boolean>(true);
+  const [realSummary, setRealSummary] = useState<RealDatasetSummary | null>(null);
 
   const [revenueMetric, setRevenueMetric] = useState<RevenueMetricKey>('revenue');
   const [regionMetric, setRegionMetric] = useState<RegionMetricKey>('revenue');
@@ -169,16 +177,35 @@ export function DashboardsPage() {
     setLoading(true);
     setError(null);
     Promise.all([
+      dashboardApi.getOverview(),
       dashboardApi.getRevenue({ year, region, category }),
       dashboardApi.getProducts({ year, region, category, limit: 24 }),
       dashboardApi.getRegions({ year, region, category }),
     ])
-      .then(([revRes, prodRes, regRes]) => {
+      .then(([overviewRes, revRes, prodRes, regRes]) => {
         if (!active) return;
+        setHasData(overviewRes.hasData);
+        setAvailableYears(overviewRes.availableYears ?? []);
+        setRealSummary(overviewRes.realSummary ?? prodRes.realSummary ?? null);
+
+        if (overviewRes.dataMode === 'real') {
+          setRevenueSeries([]);
+          setProducts([]);
+          setCategoriesList([]);
+          setRegionsData([]);
+          setRegionsList([]);
+          setCategoryBreakdown([]);
+          return;
+        }
+
         setRevenueSeries(revRes.series ?? []);
         setProducts(prodRes.products ?? []);
         setCategoriesList(prodRes.categories ?? []);
-        setRegionsData(regRes.regions ?? []);
+        const nextRegions = regRes.regions ?? [];
+        setRegionsData(nextRegions);
+        if (region === 'all' && category === 'all') {
+          setRegionsList(nextRegions.map((r) => r.region));
+        }
         setCategoryBreakdown(regRes.categories ?? []);
       })
       .catch((err) => {
@@ -191,7 +218,7 @@ export function DashboardsPage() {
     return () => {
       active = false;
     };
-  }, [year, region, category]);
+  }, [year, region, category, settings.dataMode]);
 
   const hasActiveFilters = year !== 'all' || region !== 'all' || category !== 'all';
 
@@ -284,14 +311,234 @@ export function DashboardsPage() {
     ...(category !== 'all' ? [{ id: 'gross_profit' as const, label: 'Gross profit' }] : []),
   ];
 
+  const isRealMode = settings.dataMode === 'real';
+
+  if (isRealMode) {
+    const metricCol = realSummary?.metricColumn ?? '';
+    const formatRealVal = (v: number, compact = false) =>
+      /(usd|price|revenue|amount|cap|volume|gdp|cost|sales)/i.test(metricCol)
+        ? formatCurrency(v, compact)
+        : formatNumber(v, compact);
+
+    return (
+      <div className="space-y-6 animate-enter">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-2xl sm:text-3xl font-medium text-[#0f172a] dark:text-[#eef2f8]">
+                Interactive dashboards
+              </h1>
+              <Badge variant="blue" dot>
+                Real Data
+              </Badge>
+            </div>
+            <p className="text-sm text-[#475569] dark:text-[#9aa5b8] mt-1">
+              {realSummary
+                ? `${realSummary.name} · ${realSummary.sourceLabel}`
+                : 'Real dataset visualization and dynamic metrics'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {realSummary && realSummary.topRows.length > 0 && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  downloadCsvFile(
+                    `${realSummary.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`,
+                    realSummary.columns,
+                    realSummary.topRows
+                  )
+                }
+              >
+                <Download className="w-4 h-4" strokeWidth={1.5} />
+                <span>Export CSV</span>
+              </Button>
+            )}
+            <Button size="sm" variant="secondary" onClick={() => navigate('/data-sources')}>
+              <Sparkles className="w-4 h-4" strokeWidth={1.5} />
+              <span>Manage real data</span>
+            </Button>
+          </div>
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-[#fef2f2] dark:bg-[#f87171]/10 border border-[#dc2626]/20 dark:border-[#f87171]/25 text-xs text-[#dc2626] dark:text-[#f87171]"
+          >
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-28 w-full" />
+            ))}
+          </div>
+        ) : !hasData || !realSummary ? (
+          <Surface className="p-10 text-center space-y-3">
+            <p className="text-sm font-medium text-[#0f172a] dark:text-[#eef2f8]">
+              No active real dataset loaded
+            </p>
+            <p className="text-xs text-[#64748b] dark:text-[#6e7b91] max-w-md mx-auto">
+              Import a real CSV file or fetch live market data with Gemini on Data Sources, or enable optional Demo Data to explore sample dashboards.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <Button size="xs" variant="primary" onClick={() => navigate('/data-sources')}>
+                Load real data
+              </Button>
+              <Button size="xs" variant="secondary" onClick={() => switchDataMode('demo')}>
+                <Database className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <span>Use Demo Data</span>
+              </Button>
+            </div>
+          </Surface>
+        ) : (
+          <>
+            <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 stagger-1">
+              {realSummary.kpis.map((k) => (
+                <Surface key={k.label} hover className="p-5 space-y-2">
+                  <span className="text-xs text-[#64748b] dark:text-[#6e7b91] block">{k.label}</span>
+                  <div className="text-2xl font-medium font-mono tabular-nums text-[#0f172a] dark:text-[#eef2f8]">
+                    {k.format === 'currency'
+                      ? formatCurrency(k.value)
+                      : k.format === 'percent'
+                        ? formatPercent(k.value)
+                        : formatNumber(k.value)}
+                  </div>
+                  <p className="text-xs text-[#64748b] dark:text-[#6e7b91] font-mono truncate">
+                    {k.meta}
+                  </p>
+                </Surface>
+              ))}
+            </section>
+
+            <section className="grid grid-cols-1 xl:grid-cols-12 gap-4 stagger-2">
+              <Surface variant="elevated" className="xl:col-span-8 p-6 space-y-4">
+                <div>
+                  <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
+                    {formatColumnHeader(realSummary.metricColumn)} by {formatColumnHeader(realSummary.labelColumn)}
+                  </h2>
+                  <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-0.5">
+                    Live values from {realSummary.sourceLabel}
+                  </p>
+                </div>
+                <div className="h-80 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    {realSummary.isTimeSeries ? (
+                      <AreaChart data={realSummary.series} margin={{ top: 8, right: 8, left: -6, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-[#0f172a]/[0.08] dark:text-[#eef2f8]/[0.08]" />
+                        <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'currentColor' }} axisLine={false} tickLine={false} />
+                        <YAxis tickFormatter={(v) => formatRealVal(Number(v), true)} tick={{ fontSize: 11, fill: 'currentColor' }} axisLine={false} tickLine={false} width={64} />
+                        <Tooltip formatter={(val) => formatRealVal(Number(val))} />
+                        <Area type="monotone" dataKey="value" stroke="#2563eb" fill="#2563eb" fillOpacity={0.15} strokeWidth={2} />
+                      </AreaChart>
+                    ) : (
+                      <BarChart data={realSummary.series} margin={{ top: 8, right: 8, left: -6, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-[#0f172a]/[0.08] dark:text-[#eef2f8]/[0.08]" />
+                        <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'currentColor' }} axisLine={false} tickLine={false} />
+                        <YAxis tickFormatter={(v) => formatRealVal(Number(v), true)} tick={{ fontSize: 11, fill: 'currentColor' }} axisLine={false} tickLine={false} width={64} />
+                        <Tooltip formatter={(val) => formatRealVal(Number(val))} />
+                        <Bar dataKey="value" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    )}
+                  </ResponsiveContainer>
+                </div>
+              </Surface>
+
+              <Surface className="xl:col-span-4 p-6 space-y-4">
+                <div>
+                  <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
+                    Top segments
+                  </h2>
+                  <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-0.5">
+                    Share of {formatColumnHeader(realSummary.metricColumn)}
+                  </p>
+                </div>
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={realSummary.segments} dataKey="value" nameKey="label" innerRadius={48} outerRadius={84} paddingAngle={2}>
+                        {realSummary.segments.map((_, idx) => (
+                          <Cell key={idx} fill={CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip formatter={(val) => formatRealVal(Number(val))} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="space-y-1.5 text-xs">
+                  {realSummary.segments.map((s, idx) => (
+                    <div key={s.label} className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 truncate text-[#0f172a] dark:text-[#eef2f8]">
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length] }} />
+                        <span className="truncate">{s.label}</span>
+                      </span>
+                      <span className="font-mono tabular-nums text-[#64748b] dark:text-[#9aa5b8]">
+                        {s.sharePct.toFixed(1)}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </Surface>
+            </section>
+
+            <Surface className="p-6 space-y-4 stagger-3">
+              <div>
+                <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
+                  Dataset records
+                </h2>
+                <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-0.5">
+                  Showing top {realSummary.topRows.length} of {formatNumber(realSummary.rowCount)} rows
+                </p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] font-mono text-[#64748b] dark:text-[#6e7b91]">
+                      {realSummary.columns.map((c) => (
+                        <th key={c} className="py-2 pr-4 font-normal whitespace-nowrap">
+                          {formatColumnHeader(c)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#0f172a]/[0.06] dark:divide-[#eef2f8]/[0.06]">
+                    {realSummary.topRows.map((r, rIdx) => (
+                      <tr key={rIdx} className="hover:bg-[#ebeef4]/60 dark:hover:bg-[#19202e]/60">
+                        {realSummary.columns.map((c) => (
+                          <td key={c} className={`py-2.5 pr-4 whitespace-nowrap ${typeof r[c] === 'number' ? 'font-mono tabular-nums' : ''}`}>
+                            {formatCellValue(c, r[c])}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Surface>
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 animate-enter">
       {/* Page Header & Filter Strip */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-medium text-[#0f172a] dark:text-[#eef2f8]">
-            Interactive dashboards
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-medium text-[#0f172a] dark:text-[#eef2f8]">
+              Interactive dashboards
+            </h1>
+            <Badge variant="amber" dot>
+              Demo Data
+            </Badge>
+          </div>
           <p className="text-sm text-[#475569] dark:text-[#9aa5b8] mt-1">
             Filter PostgreSQL revenue, product margins, and regional distribution
           </p>
@@ -309,12 +556,15 @@ export function DashboardsPage() {
           <select
             id="dash-year"
             value={year}
-            onChange={(e) => setYear(e.target.value as 'all' | '2026' | '2025')}
+            onChange={(e) => setYear(e.target.value)}
             className="h-8 px-3 text-xs font-medium rounded-lg bg-white dark:bg-[#121722] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] text-[#0f172a] dark:text-[#eef2f8] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 cursor-pointer transition-colors duration-150"
           >
             <option value="all">All years</option>
-            <option value="2026">2026</option>
-            <option value="2025">2025</option>
+            {availableYears.map((yr) => (
+              <option key={yr} value={yr}>
+                {yr}
+              </option>
+            ))}
           </select>
 
           <label className="sr-only" htmlFor="dash-region">
@@ -326,9 +576,10 @@ export function DashboardsPage() {
             onChange={(e) => setRegion(e.target.value)}
             className="h-8 px-3 text-xs font-medium rounded-lg bg-white dark:bg-[#121722] border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] text-[#0f172a] dark:text-[#eef2f8] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/40 cursor-pointer transition-colors duration-150"
           >
-            {REGIONS.map((r) => (
+            <option value="all">All regions</option>
+            {regionsList.map((r) => (
               <option key={r} value={r}>
-                {r === 'all' ? 'All regions' : r}
+                {r}
               </option>
             ))}
           </select>

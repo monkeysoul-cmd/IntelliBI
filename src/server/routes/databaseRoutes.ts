@@ -241,7 +241,7 @@ router.post('/real/fetch-live', async (req: AuthRequest, res) => {
       sourceLabel: fetched.sourceLabel,
       columns: fetched.columns,
       rows: fetched.rows,
-      geminiBrief: enriched.brief,
+      geminiBrief: enriched.source === 'gemini' ? enriched.brief : '',
       geminiInsights: enriched.insights,
       suggestedPrompts: enriched.suggestedPrompts,
     });
@@ -292,7 +292,7 @@ router.post('/real/upload-csv', async (req: AuthRequest, res) => {
       sourceLabel: 'User CSV Upload',
       columns,
       rows,
-      geminiBrief: enriched.brief,
+      geminiBrief: enriched.source === 'gemini' ? enriched.brief : '',
       geminiInsights: enriched.insights,
       suggestedPrompts: enriched.suggestedPrompts,
     });
