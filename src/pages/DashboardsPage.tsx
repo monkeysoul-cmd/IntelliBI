@@ -399,25 +399,43 @@ export function DashboardsPage() {
         ) : (
           <>
             <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 stagger-1">
-              {realSummary.kpis.map((k) => (
-                <Surface key={k.label} hover className="p-5 space-y-2">
-                  <span className="text-xs text-[#64748b] dark:text-[#6e7b91] block">{k.label}</span>
-                  <div className="text-2xl font-medium font-mono tabular-nums text-[#0f172a] dark:text-[#eef2f8]">
-                    {k.format === 'currency'
-                      ? formatCurrency(k.value)
-                      : k.format === 'percent'
-                        ? formatPercent(k.value)
-                        : formatNumber(k.value)}
-                  </div>
-                  <p className="text-xs text-[#64748b] dark:text-[#6e7b91] font-mono truncate">
-                    {k.meta}
-                  </p>
-                </Surface>
-              ))}
+              {realSummary.kpis.map((k) => {
+                const compactDisplay =
+                  k.format === 'currency'
+                    ? formatCurrency(k.value, Math.abs(k.value) >= 1_000_000)
+                    : k.format === 'percent'
+                      ? formatPercent(k.value)
+                      : formatNumber(k.value, Math.abs(k.value) >= 1_000_000);
+                const fullDisplay =
+                  k.format === 'currency'
+                    ? formatCurrency(k.value)
+                    : k.format === 'percent'
+                      ? formatPercent(k.value)
+                      : formatNumber(k.value);
+                return (
+                  <Surface key={k.label} hover className="p-5 space-y-2 min-w-0 overflow-hidden">
+                    <span className="text-xs text-[#64748b] dark:text-[#6e7b91] block truncate">
+                      {k.label}
+                    </span>
+                    <div
+                      title={fullDisplay}
+                      className="text-xl sm:text-2xl font-medium font-mono tabular-nums text-[#0f172a] dark:text-[#eef2f8] truncate"
+                    >
+                      {compactDisplay}
+                    </div>
+                    <p
+                      title={k.meta}
+                      className="text-xs text-[#64748b] dark:text-[#6e7b91] font-mono truncate"
+                    >
+                      {k.meta}
+                    </p>
+                  </Surface>
+                );
+              })}
             </section>
 
             <section className="grid grid-cols-1 xl:grid-cols-12 gap-4 stagger-2">
-              <Surface variant="elevated" className="xl:col-span-8 p-6 space-y-4">
+              <Surface variant="elevated" className="xl:col-span-8 p-6 space-y-4 min-w-0 overflow-hidden">
                 <div>
                   <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
                     {formatColumnHeader(realSummary.metricColumn)} by {formatColumnHeader(realSummary.labelColumn)}

@@ -76,7 +76,7 @@ export function Surface({
   return (
     <div
       className={cn(
-        'border rounded-xl',
+        'border rounded-xl min-w-0',
         variantClasses,
         hover &&
           'transition-[border-color,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#0f172a]/[0.16] dark:hover:border-[#eef2f8]/[0.16]',
