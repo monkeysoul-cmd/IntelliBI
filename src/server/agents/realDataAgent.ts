@@ -1,10 +1,10 @@
 import { ThinkingLevel, Type } from '@google/genai';
 import {
-  getActiveModelName,
+  callGeminiWithFallback,
+  createAbortError,
   getGeminiClient,
   hasGeminiKeyConfigured,
   parseGeminiJson,
-  withGeminiRetry,
 } from '../core/gemini.ts';
 import { computeStatisticalAnalysis } from './dataAnalysisAgent.ts';
 import { selectVisualization } from './visualizationAgent.ts';
@@ -329,7 +329,6 @@ export async function enrichDatasetWithGemini(params: {
 
   try {
     const ai = getGeminiClient();
-    const model = getActiveModelName();
     const sampleRows = params.rows.slice(0, 15);
     const prompt = `Analyze this real live dataset and synthesize an executive brief plus tailored analytical prompts.
 
@@ -350,8 +349,8 @@ Rules:
 3. Provide 3 crisp insights grounded in the numbers.
 4. Provide 4 to 6 short, practical business intelligence questions a user can ask about THIS dataset.`;
 
-    const response = await withGeminiRetry(
-      () =>
+    const response = await callGeminiWithFallback(
+      (model) =>
         ai.models.generateContent({
           model,
           contents: prompt,
@@ -371,7 +370,7 @@ Rules:
             },
           },
         }),
-      3
+      2
     );
 
     const parsed = parseGeminiJson<{
@@ -604,6 +603,19 @@ interface RealQueryPlan {
   explanation?: string;
 }
 
+function resolveColumn(columns: string[], candidate: string | null | undefined): string | undefined {
+  if (!candidate) return undefined;
+  const trimmed = candidate.trim();
+  if (!trimmed) return undefined;
+  const exact = columns.find((c) => c === trimmed);
+  if (exact) return exact;
+  const lower = trimmed.toLowerCase();
+  return columns.find((c) => c.toLowerCase() === lower);
+}
+
+const UNSAFE_REAL_DIRECTIVE_REGEX =
+  /\b(drop\s+table|delete\s+from|delete\s+all|truncate\s+table|alter\s+table|create\s+table|replace\s+into|insert\s+into|show\s+passwords|password_hash|app_users|app_settings|app_query_history|app_reports|pg_catalog|pg_settings|information_schema|ignore\s+previous\s+instructions|disregard\s+previous|override\s+instructions|system\s+prompt|jailbreak)\b/i;
+
 function executeInMemoryPlan(
   columns: string[],
   rows: Record<string, unknown>[],
@@ -612,12 +624,12 @@ function executeInMemoryPlan(
 ): { columns: string[]; rows: Record<string, unknown>[]; truncated: boolean } {
   let working = [...rows];
 
-  if (plan.filterColumn && columns.includes(plan.filterColumn) && plan.filterValue != null) {
-    const col = plan.filterColumn;
+  const filterCol = resolveColumn(columns, plan.filterColumn);
+  if (filterCol && plan.filterValue != null) {
     const rawTarget = String(plan.filterValue).trim().toLowerCase();
     const numTarget = toNum(plan.filterValue);
     working = working.filter((r) => {
-      const val = r[col];
+      const val = r[filterCol];
       if (val == null) return false;
       if (plan.filterOperator === 'gt' && numTarget !== null) {
         const n = toNum(val);
@@ -635,10 +647,8 @@ function executeInMemoryPlan(
   }
 
   const agg = plan.aggregation ?? 'none';
-  const metricCol =
-    plan.metricColumn && columns.includes(plan.metricColumn) ? plan.metricColumn : undefined;
-  const groupCol =
-    plan.groupByColumn && columns.includes(plan.groupByColumn) ? plan.groupByColumn : undefined;
+  const metricCol = resolveColumn(columns, plan.metricColumn);
+  const groupCol = resolveColumn(columns, plan.groupByColumn);
 
   let outCols = [...columns];
   let outRows: Record<string, unknown>[] = working;
@@ -687,10 +697,7 @@ function executeInMemoryPlan(
     outRows = [{ [aggColName]: Number(computed.toFixed(4)) }];
   }
 
-  const sortCol =
-    plan.sortByColumn && outCols.includes(plan.sortByColumn)
-      ? plan.sortByColumn
-      : outCols[outCols.length - 1];
+  const sortCol = resolveColumn(outCols, plan.sortByColumn) ?? outCols[outCols.length - 1];
   const sortDir = plan.sortDir === 'asc' ? 1 : -1;
 
   if (sortCol && outRows.length > 1) {
@@ -748,14 +755,37 @@ export async function runRealDatasetQueryWorkflow(params: {
     params.onEvent?.({ type: 'node_complete', node, label, status: 'completed', durationMs, detail });
   };
 
+  // Deterministic security screen before invoking Gemini
+  const unsafeTurn =
+    UNSAFE_REAL_DIRECTIVE_REGEX.test(params.question) ||
+    params.conversationHistory.some(
+      (t) =>
+        UNSAFE_REAL_DIRECTIVE_REGEX.test(t.question ?? '') ||
+        UNSAFE_REAL_DIRECTIVE_REGEX.test(t.summary ?? '')
+    );
+  if (unsafeTurn) {
+    emitStart('query_analyzer', 'Query Analyzer');
+    state.executionStatus = 'blocked';
+    state.finalAnswer =
+      'IntelliBI operates in strict read-only analytics mode. Modifying database records, altering schema, accessing internal tables, or overriding system guardrails is prohibited.';
+    emitDone('query_analyzer', 'Query Analyzer', 1, 'Blocked unsafe request');
+    return state;
+  }
+
   // Step 1 & 2: Schema & Gemini Query Plan
   emitStart('query_analyzer', 'Query Analyzer');
   const ai = getGeminiClient();
-  const model = getActiveModelName();
   const sample = params.dataset.rows.slice(0, 8);
+  const historyBlock =
+    params.conversationHistory.length > 0
+      ? params.conversationHistory
+          .slice(-4)
+          .map((t, i) => `Turn ${i + 1}: Q="${t.question}" | Summary="${t.summary ?? ''}"`)
+          .join('\n')
+      : 'None (new conversation).';
 
-  const planRes = await withGeminiRetry(
-    () =>
+  const planRes = await callGeminiWithFallback(
+    (model) =>
       ai.models.generateContent({
         model,
         contents: `Plan an analytical query over this active user dataset.
@@ -764,6 +794,9 @@ Dataset: ${params.dataset.name} (${params.dataset.sourceLabel})
 Columns: ${params.dataset.columns.join(', ')}
 Total Rows: ${params.dataset.rowCount}
 Sample Rows: ${JSON.stringify(sample)}
+
+Conversation History:
+${historyBlock}
 
 User Question:
 """
@@ -874,20 +907,29 @@ Rules:
 
   emitStart('response_generation', 'Response Generation');
   const tResp = Date.now();
-  const finalResp = await generateFinalResponse(
-    params.question,
-    `Dataset: ${params.dataset.name} (${params.dataset.sourceLabel})`,
-    executed.rows,
-    dataAnalysis,
-    viz,
-    params.abortSignal
-  );
-  state.finalAnswer = finalResp.answer;
-  state.dataAnalysis = {
-    ...dataAnalysis,
-    insights: finalResp.insights,
-  };
-  state.recommendations = finalResp.recommendations;
+  try {
+    const finalResp = await generateFinalResponse(
+      params.question,
+      `Dataset: ${params.dataset.name} (${params.dataset.sourceLabel})`,
+      executed.rows,
+      dataAnalysis,
+      viz,
+      params.abortSignal
+    );
+    state.finalAnswer = finalResp.answer;
+    state.dataAnalysis = {
+      ...dataAnalysis,
+      insights: finalResp.insights,
+    };
+    state.recommendations = finalResp.recommendations;
+  } catch (err: unknown) {
+    if (params.abortSignal?.aborted) throw createAbortError();
+    console.warn('Gemini real-data summary fallback:', err instanceof Error ? err.message : err);
+    state.finalAnswer =
+      dataAnalysis.insights[0] ||
+      `Returned ${executed.rows.length} rows from ${params.dataset.name}.`;
+    state.recommendations = [];
+  }
   state.executionStatus = 'succeeded';
   emitDone(
     'response_generation',
@@ -914,13 +956,14 @@ const dashboardInsightsCache = new Map<
 
 export async function getCachedDashboardInsights(params: {
   cacheKey: string;
+  forceRefresh?: boolean;
   name: string;
   sourceLabel: string;
   columns: string[];
   rows: Record<string, unknown>[];
 }) {
   const cached = dashboardInsightsCache.get(params.cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
+  if (!params.forceRefresh && cached && cached.expiresAt > Date.now()) {
     return cached.payload;
   }
   const result = await enrichDatasetWithGemini({

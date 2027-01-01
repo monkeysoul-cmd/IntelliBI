@@ -46,6 +46,11 @@ export function AnalystPage() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const initializedParamRef = useRef<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const isStreamingRef = useRef(false);
+
+  useEffect(() => {
+    isStreamingRef.current = isStreaming;
+  }, [isStreaming]);
 
   useEffect(() => {
     return () => {
@@ -80,7 +85,7 @@ export function AnalystPage() {
     ) => {
       const cleaned = questionText.trim();
       if (!cleaned) return;
-      if (isStreaming && !forceReplace) return;
+      if (isStreamingRef.current && !forceReplace) return;
 
       abortControllerRef.current?.abort();
       const controller = new AbortController();
@@ -89,6 +94,7 @@ export function AnalystPage() {
       const targetConvId = overrideConversationId ?? conversationId;
 
       setError(null);
+      isStreamingRef.current = true;
       setIsStreaming(true);
       setActiveQuestion(cleaned);
       setLiveSteps([]);
@@ -126,6 +132,7 @@ export function AnalystPage() {
             },
             onResult: (result) => {
               if (controller.signal.aborted) return;
+              isStreamingRef.current = false;
               setMessages((prev) => [...prev, result]);
               setActiveQuestion(null);
               setLiveSteps([]);
@@ -133,6 +140,7 @@ export function AnalystPage() {
             },
             onError: (msg) => {
               if (controller.signal.aborted) return;
+              isStreamingRef.current = false;
               setError(msg);
               setActiveQuestion(null);
               setIsStreaming(false);
@@ -142,16 +150,18 @@ export function AnalystPage() {
         );
       } catch (err: unknown) {
         if (controller.signal.aborted) return;
+        isStreamingRef.current = false;
         setError(err instanceof Error ? err.message : 'Unexpected network error during analysis.');
         setActiveQuestion(null);
         setIsStreaming(false);
       } finally {
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
+          isStreamingRef.current = false;
         }
       }
     },
-    [conversationId, isStreaming]
+    [conversationId]
   );
 
   useEffect(() => {
@@ -602,7 +612,11 @@ export function AnalystPage() {
             </div>
             <Surface className="p-6 space-y-4">
               <div className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#9aa5b8]">
-                <span>Executing verification pipeline against PostgreSQL...</span>
+                <span>
+                  {settings.dataMode === 'real'
+                    ? 'Executing Gemini analytics pipeline over active dataset...'
+                    : 'Executing verification pipeline against PostgreSQL...'}
+                </span>
               </div>
               <AgentPipelineTrace steps={liveSteps} isRunning defaultExpanded />
             </Surface>

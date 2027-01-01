@@ -212,6 +212,7 @@ router.get('/overview', async (req: AuthRequest, res) => {
 
 router.get('/insights', async (req: AuthRequest, res) => {
   try {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
     const settings = await getUserWorkspaceSettings(req.user!.id);
 
     if (settings.dataMode === 'real') {
@@ -229,7 +230,7 @@ router.get('/insights', async (req: AuthRequest, res) => {
         return;
       }
 
-      if (dataset.geminiBrief && dataset.suggestedPrompts.length > 0) {
+      if (!forceRefresh && dataset.geminiBrief && dataset.suggestedPrompts.length > 0) {
         res.json({
           dataMode: 'real',
           hasData: true,
@@ -244,11 +245,28 @@ router.get('/insights', async (req: AuthRequest, res) => {
 
       const fresh = await getCachedDashboardInsights({
         cacheKey: `real:${req.user!.id}:${dataset.id}`,
+        forceRefresh,
         name: dataset.name,
         sourceLabel: dataset.sourceLabel,
         columns: dataset.columns,
         rows: dataset.rows,
       });
+
+      if (fresh.source === 'gemini') {
+        const pg = await getDb();
+        await pg.query(
+          `UPDATE app_custom_datasets
+           SET gemini_brief = $1, gemini_insights = $2, suggested_prompts = $3
+           WHERE id = $4 AND user_id = $5`,
+          [
+            fresh.summary,
+            JSON.stringify(fresh.insights),
+            JSON.stringify(fresh.suggestedPrompts),
+            dataset.id,
+            req.user!.id,
+          ]
+        );
+      }
 
       res.json({
         dataMode: 'real',
@@ -275,6 +293,7 @@ router.get('/insights', async (req: AuthRequest, res) => {
 
     const fresh = await getCachedDashboardInsights({
       cacheKey: `demo:${req.user!.id}`,
+      forceRefresh,
       name: 'Demo E-Commerce Warehouse (PostgreSQL)',
       sourceLabel: 'PostgreSQL Regional & Order Warehouse',
       columns: ['region', 'customers', 'orders', 'revenue'],

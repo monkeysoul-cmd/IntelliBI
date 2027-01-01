@@ -9,7 +9,7 @@ import {
 import { runRealDatasetQueryWorkflow } from '../agents/realDataAgent.ts';
 import { requireAuth, type AuthRequest } from '../core/auth.ts';
 import { config } from '../core/config.ts';
-import { formatGeminiError, isAbortError } from '../core/gemini.ts';
+import { formatGeminiError } from '../core/gemini.ts';
 import { runAnalyticsWorkflow } from '../graph/stateGraph.ts';
 import type { AgentWorkflowState, ConversationTurn, GraphStreamEvent } from '../agents/types.ts';
 
@@ -123,7 +123,11 @@ async function persistQueryHistory(
         : 'failed'
     : state.executionStatus === 'clarification'
       ? 'skipped'
-      : 'failed';
+      : state.executionStatus === 'succeeded'
+        ? 'passed'
+        : state.executionStatus === 'blocked'
+          ? 'blocked'
+          : 'failed';
 
   const inserted = await pg.query<{ id: number }>(
     `INSERT INTO app_query_history (
@@ -246,11 +250,11 @@ router.post('/query', aiRateLimiter, async (req: AuthRequest, res) => {
     const queryId = await persistQueryHistory(req.user!.id, conversationId, state);
     res.json(formatWorkflowResponse(queryId, conversationId, state));
   } catch (err: unknown) {
-    if (abortController.signal.aborted || isAbortError(err)) {
+    if (abortController.signal.aborted) {
       if (!res.writableEnded) res.end();
       return;
     }
-    const formatted = formatGeminiError(err);
+    const formatted = formatGeminiError(err, false);
     logAnalyticsFailure('Analytics query error', formatted, err);
     res.status(formatted.statusCode).json({ error: formatted.message });
   } finally {
@@ -322,11 +326,11 @@ router.post('/query/stream', aiRateLimiter, async (req: AuthRequest, res) => {
     sendEvent({ type: 'result', payload });
     if (!res.writableEnded) res.end();
   } catch (err: unknown) {
-    if (clientClosed || abortController.signal.aborted || isAbortError(err)) {
+    if (clientClosed || abortController.signal.aborted) {
       if (!res.writableEnded) res.end();
       return;
     }
-    const formatted = formatGeminiError(err);
+    const formatted = formatGeminiError(err, false);
     logAnalyticsFailure('Streaming analytics error', formatted, err);
     sendEvent({ type: 'error', error: formatted.message });
     if (!res.writableEnded) res.end();

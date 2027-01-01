@@ -17,6 +17,7 @@ import {
   Database,
   Globe,
   Loader2,
+  RefreshCw,
   Sparkles,
   TrendingDown,
   TrendingUp,
@@ -51,6 +52,7 @@ interface OverviewTooltipProps {
   payload?: Array<{ payload?: RevenueSeriesPoint }>;
   isRealMode?: boolean;
   metricLabel?: string;
+  formatVal?: (val: number, compact?: boolean) => string;
 }
 
 function OverviewTooltip({
@@ -59,6 +61,7 @@ function OverviewTooltip({
   payload,
   isRealMode,
   metricLabel,
+  formatVal,
 }: OverviewTooltipProps) {
   const row = payload?.[0]?.payload;
   if (!active || !row) return null;
@@ -74,7 +77,7 @@ function OverviewTooltip({
             {isRealMode ? metricLabel || 'Value' : 'Revenue'}
           </span>
           <span className="font-mono tabular-nums font-medium">
-            {isRealMode ? formatNumber(row.revenue) : formatCurrency(row.revenue)}
+            {formatVal ? formatVal(row.revenue, false) : formatCurrency(row.revenue)}
           </span>
         </div>
         {!isRealMode && (
@@ -259,6 +262,25 @@ export function OverviewPage() {
       await switchDataMode(mode);
     } catch {
       setError('Failed to switch workspace data mode.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRefreshGeminiInsights = async () => {
+    if (busyAction) return;
+    setBusyAction('refresh_insights');
+    setError(null);
+    try {
+      const fresh = await dashboardApi.getInsights(true);
+      if (fresh.hasData) {
+        setGeminiSummary(fresh.summary);
+        setGeminiInsights(fresh.insights ?? []);
+        setSuggestedPrompts(fresh.suggestedPrompts ?? []);
+        setInsightsSource(fresh.source);
+      }
+    } catch {
+      setError('Unable to refresh Gemini executive insights right now.');
     } finally {
       setBusyAction(null);
     }
@@ -637,26 +659,41 @@ export function OverviewPage() {
                       : 'Statistical executive brief'}
                   </h2>
                 </div>
-                {isRealMode && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="xs"
-                      variant="secondary"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={Boolean(busyAction)}
-                    >
-                      <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
-                      <span>Upload CSV</span>
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="secondary"
-                      onClick={() => navigate('/data-sources')}
-                    >
-                      <span>Switch live feed</span>
-                    </Button>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={handleRefreshGeminiInsights}
+                    disabled={Boolean(busyAction)}
+                  >
+                    {busyAction === 'refresh_insights' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    )}
+                    <span>Refresh Gemini</span>
+                  </Button>
+                  {isRealMode && (
+                    <>
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={Boolean(busyAction)}
+                      >
+                        <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <span>Upload CSV</span>
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => navigate('/data-sources')}
+                      >
+                        <span>Switch live feed</span>
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
               {geminiSummary && (
                 <p className="text-sm text-[#0f172a] dark:text-[#eef2f8] leading-relaxed">
@@ -789,6 +826,7 @@ export function OverviewPage() {
                           <OverviewTooltip
                             isRealMode={isRealMode}
                             metricLabel={formatColumnHeader(realSummary?.metricColumn || 'value')}
+                            formatVal={formatChartVal}
                           />
                         }
                       />

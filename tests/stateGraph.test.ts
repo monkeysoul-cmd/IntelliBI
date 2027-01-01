@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getDb } from '../src/server/db/pglite';
 import { requireAuth, signAuthToken, verifyAuthToken, verifySupabaseAccessToken } from '../src/server/core/auth';
+import { createAbortError, formatGeminiError, getFallbackModelNames } from '../src/server/core/gemini';
 import { buildRealDatasetDashboardSummary, parseCsvText } from '../src/server/agents/realDataAgent';
 import { analyzeUserQuery } from '../src/server/agents/queryAnalyzer';
 import { buildAnalyticsWorkflow } from '../src/server/graph/stateGraph';
@@ -446,4 +447,15 @@ test('parseCsvText and buildRealDatasetDashboardSummary parse quoted CSVs and bu
   assert.ok(summary.kpis.length >= 2);
   assert.equal(summary.segments[0].label, 'North, America');
   assert.equal(summary.segments[0].value, 1250.5);
+});
+
+test('formatGeminiError separates client cancellation (499) from Gemini SDK timeout (504) and returns fallback model', () => {
+  const sdkTimeout = formatGeminiError(createAbortError('This operation was aborted'), false);
+  assert.equal(sdkTimeout.statusCode, 504);
+
+  const clientCancel = formatGeminiError(createAbortError('aborted'), true);
+  assert.equal(clientCancel.statusCode, 499);
+
+  const models = getFallbackModelNames('gemini-2.5-flash');
+  assert.deepEqual(models, ['gemini-2.5-flash', 'gemini-3.5-flash-lite']);
 });

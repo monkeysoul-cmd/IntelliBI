@@ -4,7 +4,7 @@ const TIME_COLUMN_REGEX =
   /(date|month|year|quarter|week|day|period|time|created_at|order_date)/i;
 
 const CURRENCY_COLUMN_REGEX =
-  /(revenue|amount|sales|price|cost|profit|margin|aov|value|spend|total_spend|avg_order|average_order|gross|net_sales)/i;
+  /(revenue|amount|sales|price|cost|profit|margin|aov|value|spend|total_spend|avg_order|average_order|gross|net_sales|usd|cap|volume|gdp)/i;
 
 const PERCENT_COLUMN_REGEX = /(pct|percent|rate|ratio|share|growth|decline_pct|margin_pct)/i;
 

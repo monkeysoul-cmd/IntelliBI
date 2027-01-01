@@ -61,9 +61,16 @@ export function DataSourcesPage() {
       setRealDatasets(realRes.datasets ?? []);
 
       if (schemaTables.length > 0) {
-        setSelectedTable((prev) =>
-          schemaTables.some((t) => t.name === prev) ? prev : schemaTables[0].name
-        );
+        const nextSelected = schemaTables.some((t) => t.name === selectedTable)
+          ? selectedTable
+          : schemaTables[0].name;
+        setSelectedTable(nextSelected);
+        setLoadingPreview(true);
+        databaseApi
+          .getTablePreview(nextSelected)
+          .then((res) => setPreview(res))
+          .catch(() => setPreview(null))
+          .finally(() => setLoadingPreview(false));
       } else {
         setSelectedTable('');
         setPreview(null);

@@ -335,20 +335,29 @@ export function buildAnalyticsWorkflow(deps: WorkflowDependencies): StateGraph {
       return 'Generated failure explanation';
     }
 
-    const generated = await deps.generateResponse(
-      state.question,
-      state.generatedSql ?? '',
-      state.executionResult?.rows ?? [],
-      state.dataAnalysis!,
-      state.visualization!,
-      state.abortSignal
-    );
-    state.finalAnswer = generated.answer;
-    if (state.dataAnalysis) {
-      state.dataAnalysis.insights = generated.insights;
+    try {
+      const generated = await deps.generateResponse(
+        state.question,
+        state.generatedSql ?? '',
+        state.executionResult?.rows ?? [],
+        state.dataAnalysis!,
+        state.visualization!,
+        state.abortSignal
+      );
+      state.finalAnswer = generated.answer;
+      if (state.dataAnalysis) {
+        state.dataAnalysis.insights = generated.insights;
+      }
+      state.recommendations = generated.recommendations;
+      return 'Synthesized grounded executive summary';
+    } catch (err: unknown) {
+      if (state.abortSignal?.aborted) throw err;
+      state.finalAnswer =
+        state.dataAnalysis?.insights?.[0] ||
+        `Returned ${state.executionResult?.rows.length ?? 0} rows from PostgreSQL.`;
+      state.recommendations = [];
+      return 'Used statistical summary fallback after AI rate limit/error';
     }
-    state.recommendations = generated.recommendations;
-    return 'Synthesized grounded executive summary';
   });
 
   // Wire Graph Edges & Conditional Routing

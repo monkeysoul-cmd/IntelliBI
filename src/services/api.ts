@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { supabase } from '../utils/supabase';
 import type {
   AnalyticsQueryResponse,
   AuthPreviewInfo,
@@ -55,10 +56,42 @@ apiClient.interceptors.request.use((req) => {
   return req;
 });
 
+let refreshPromise: Promise<string | null> | null = null;
+
+async function tryRefreshSupabaseToken(): Promise<string | null> {
+  if (!supabase) return null;
+  if (!refreshPromise) {
+    refreshPromise = supabase.auth
+      .refreshSession()
+      .then(({ data }) => {
+        const nextToken = data.session?.access_token ?? null;
+        if (nextToken) {
+          setAuthToken(nextToken);
+        }
+        return nextToken;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
 apiClient.interceptors.response.use(
   (res) => res,
-  (err) => {
+  async (err) => {
+    const config = err.config as (typeof err.config & { _retriedAuth?: boolean }) | undefined;
     if (err.response?.status === 401) {
+      if (config && !config._retriedAuth && supabase) {
+        const refreshed = await tryRefreshSupabaseToken();
+        if (refreshed) {
+          config._retriedAuth = true;
+          config.headers = config.headers ?? {};
+          config.headers.Authorization = `Bearer ${refreshed}`;
+          return apiClient.request(config);
+        }
+      }
       const hadToken = Boolean(authTokenMemory);
       setAuthToken(null);
       if (hadToken && typeof window !== 'undefined') {
@@ -133,7 +166,7 @@ export const dashboardApi = {
     const { data } = await apiClient.get('/dashboard/overview');
     return data;
   },
-  async getInsights(): Promise<{
+  async getInsights(refresh = false): Promise<{
     dataMode: DataMode;
     hasData: boolean;
     datasetName: string | null;
@@ -142,7 +175,9 @@ export const dashboardApi = {
     suggestedPrompts: string[];
     source: 'gemini' | 'statistical';
   }> {
-    const { data } = await apiClient.get('/dashboard/insights');
+    const { data } = await apiClient.get('/dashboard/insights', {
+      params: refresh ? { refresh: '1' } : undefined,
+    });
     return data;
   },
   async getRevenue(params?: {
@@ -258,19 +293,29 @@ export const analyticsApi = {
     handlers: StreamHandlers,
     signal?: AbortSignal
   ): Promise<void> {
-    const headers: Record<string, string> = {
+    const buildHeaders = (token: string | null) => ({
       'Content-Type': 'application/json',
-    };
-    if (authTokenMemory) {
-      headers.Authorization = `Bearer ${authTokenMemory}`;
-    }
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    });
 
-    const res = await fetch('/api/analytics/query/stream', {
+    let res = await fetch('/api/analytics/query/stream', {
       method: 'POST',
-      headers,
+      headers: buildHeaders(authTokenMemory),
       body: JSON.stringify(payload),
       signal,
     });
+
+    if (res.status === 401 && supabase && !signal?.aborted) {
+      const refreshed = await tryRefreshSupabaseToken();
+      if (refreshed) {
+        res = await fetch('/api/analytics/query/stream', {
+          method: 'POST',
+          headers: buildHeaders(refreshed),
+          body: JSON.stringify(payload),
+          signal,
+        });
+      }
+    }
 
     if (!res.ok) {
       if (res.status === 401) {
@@ -352,6 +397,9 @@ export const analyticsApi = {
         }
       }
     } finally {
+      if (signal?.aborted) {
+        await reader.cancel().catch(() => {});
+      }
       reader.releaseLock();
     }
 

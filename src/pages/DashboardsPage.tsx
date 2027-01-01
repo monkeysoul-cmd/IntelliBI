@@ -167,6 +167,12 @@ export function DashboardsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setYear('all');
+    setRegion('all');
+    setCategory('all');
+  }, [settings.dataMode]);
+
+  useEffect(() => {
     if (category === 'all' && revenueMetric === 'gross_profit') {
       setRevenueMetric('revenue');
     }

@@ -1,5 +1,5 @@
 import { ThinkingLevel, Type } from '@google/genai';
-import { getActiveModelName, getGeminiClient, parseGeminiJson, withGeminiRetry } from '../core/gemini.ts';
+import { callGeminiWithFallback, getGeminiClient, parseGeminiJson } from '../core/gemini.ts';
 import { validateAndSanitizeSql } from './sqlValidator.ts';
 import type {
   ConversationTurn,
@@ -25,7 +25,6 @@ export async function generateSqlQuery(
   abortSignal?: AbortSignal
 ): Promise<GeneratedSqlPayload> {
   const ai = getGeminiClient();
-  const model = getActiveModelName();
 
   const historyBlock =
     conversationHistory.length > 0
@@ -71,8 +70,8 @@ Strict PostgreSQL Rules:
 6. Include an explicit LIMIT <= ${maxRows} on multi-row queries.
 7. Exclude cancelled orders (order_status <> 'Cancelled') when measuring revenue or sales unless the user explicitly asks about cancellations or order statuses.`;
 
-  const response = await withGeminiRetry(
-    () =>
+  const response = await callGeminiWithFallback(
+    (model) =>
       ai.models.generateContent({
         model,
         contents: prompt,
@@ -123,7 +122,6 @@ export async function correctSqlQuery(
   abortSignal?: AbortSignal
 ): Promise<GeneratedSqlPayload> {
   const ai = getGeminiClient();
-  const model = getActiveModelName();
 
   const prompt = `A previously generated PostgreSQL query failed validation or execution (Retry attempt ${attemptNumber} of 2). Fix the query using ONLY the verified schema below.
 
@@ -146,8 +144,8 @@ Fix Requirements:
 3. Ensure the query is a single read-only SELECT (or WITH ... SELECT) with LIMIT <= ${maxRows}.
 4. Do not repeat the same syntax or column error.`;
 
-  const response = await withGeminiRetry(
-    () =>
+  const response = await callGeminiWithFallback(
+    (model) =>
       ai.models.generateContent({
         model,
         contents: prompt,

@@ -1,5 +1,5 @@
 import { ThinkingLevel, Type } from '@google/genai';
-import { getActiveModelName, getGeminiClient, parseGeminiJson, withGeminiRetry } from '../core/gemini.ts';
+import { callGeminiWithFallback, getGeminiClient, parseGeminiJson } from '../core/gemini.ts';
 import { validateAndSanitizeSql } from './sqlValidator.ts';
 import type { ConversationTurn, QueryAnalysisResult } from './types.ts';
 
@@ -65,7 +65,6 @@ export async function analyzeUserQuery(
   }
 
   const ai = getGeminiClient();
-  const model = getActiveModelName();
 
   const historyText =
     conversationHistory.length > 0
@@ -91,8 +90,8 @@ Rules:
 - If the user asks to modify/delete/drop data or access user credentials/internal tables, set intent="unsafe_request".
 - Only set intent="clarification_needed" if the question is genuinely too vague or completely unrelated to e-commerce business data (e.g., "hello" or "what's the weather"). Normal business questions like "total revenue this month" or "top products" are ALWAYS analytical_query.`;
 
-  const response = await withGeminiRetry(
-    () =>
+  const response = await callGeminiWithFallback(
+    (model) =>
       ai.models.generateContent({
         model,
         contents: prompt,

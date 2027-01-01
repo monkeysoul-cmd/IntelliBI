@@ -124,7 +124,7 @@ export function DynamicChart({ config, columns, rows, height = 320 }: DynamicCha
 
   const effectiveFormat = useMemo<'currency' | 'number' | 'percent'>(() => {
     if (config.valueFormat) return config.valueFormat;
-    if (safeYKeys.some((k) => /(revenue|amount|sales|price|cost|profit|aov|spend)/i.test(k))) {
+    if (safeYKeys.some((k) => /(revenue|amount|sales|price|cost|profit|aov|spend|usd|cap|volume|gdp)/i.test(k))) {
       return 'currency';
     }
     if (safeYKeys.some((k) => /(pct|percent|rate|margin)/i.test(k))) {

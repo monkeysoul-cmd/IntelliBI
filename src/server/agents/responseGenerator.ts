@@ -1,5 +1,5 @@
 import { ThinkingLevel, Type } from '@google/genai';
-import { getActiveModelName, getGeminiClient, parseGeminiJson, withGeminiRetry } from '../core/gemini.ts';
+import { callGeminiWithFallback, getGeminiClient, parseGeminiJson } from '../core/gemini.ts';
 import type { DataAnalysisResult, VisualizationConfig } from './types.ts';
 
 export interface GeneratedBusinessResponse {
@@ -34,7 +34,6 @@ export async function generateFinalResponse(
   }
 
   const ai = getGeminiClient();
-  const model = getActiveModelName();
 
   // Bound row sample passed to LLM so tokens stay fast and focused
   const sampleRows = rows.slice(0, 20);
@@ -66,8 +65,8 @@ Strict Rules:
 3. Provide 2-4 crisp bullet insights grounded in the rows.
 4. Provide 1-2 actionable business recommendations directly supported by the data.`;
 
-  const response = await withGeminiRetry(
-    () =>
+  const response = await callGeminiWithFallback(
+    (model) =>
       ai.models.generateContent({
         model,
         contents: prompt,

@@ -19,7 +19,7 @@ function isChronoOrderReversed(firstLabel: string, lastLabel: string): boolean {
 
 function formatMetricVal(col: string, val: number): string {
   const lower = col.toLowerCase();
-  if (/(revenue|amount|sales|price|cost|profit|aov|spend|value|gross)/i.test(lower)) {
+  if (/(revenue|amount|sales|price|cost|profit|aov|spend|value|gross|usd|cap|volume|gdp)/i.test(lower)) {
     return `$${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
   if (/(pct|percent|rate|share|growth|margin_pct)/i.test(lower)) {
