@@ -12,6 +12,8 @@ test('formats currency, percentages, and column headers accurately', () => {
   assert.equal(formatCurrency(125000), '$125,000');
   assert.equal(formatCurrency(84.5), '$84.50');
   assert.equal(formatCurrency(1_250_000, true), '$1.25M');
+  assert.equal(formatCurrency(1_250_000_000, true), '$1.25B');
+  assert.equal(formatCurrency(1_750_000_000_000, true), '$1.75T');
   assert.equal(formatPercent(14.26), '+14.3%');
   assert.equal(formatPercent(-3.4), '-3.4%');
   assert.equal(formatColumnHeader('avg_order_value'), 'Avg Order Value');

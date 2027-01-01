@@ -266,15 +266,22 @@ export function OverviewPage() {
 
   const isRealMode = settings.dataMode === 'real';
 
+  const formatRealKpiValue = (
+    val: number,
+    format: 'currency' | 'number' | 'percent',
+    compact: boolean
+  ) =>
+    format === 'currency'
+      ? formatCurrency(val, compact)
+      : format === 'percent'
+        ? formatPercent(val)
+        : formatNumber(val, compact);
+
   const kpiCards = isRealMode
     ? (realSummary?.kpis ?? []).map((k) => ({
         label: k.label,
-        value:
-          k.format === 'currency'
-            ? formatCurrency(k.value)
-            : k.format === 'percent'
-              ? formatPercent(k.value)
-              : formatNumber(k.value),
+        value: formatRealKpiValue(k.value, k.format, Math.abs(k.value) >= 1_000_000),
+        fullValue: formatRealKpiValue(k.value, k.format, false),
         delta: null as number | null,
         meta: k.meta,
       }))
@@ -282,25 +289,29 @@ export function OverviewPage() {
       ? [
           {
             label: 'Total revenue',
-            value: formatCurrency(kpis.totalRevenue),
+            value: formatCurrency(kpis.totalRevenue, Math.abs(kpis.totalRevenue) >= 10_000_000),
+            fullValue: formatCurrency(kpis.totalRevenue),
             delta: kpis.revenueGrowthPct,
             meta: 'vs prior year',
           },
           {
             label: 'Total orders',
-            value: formatNumber(kpis.totalOrders),
+            value: formatNumber(kpis.totalOrders, Math.abs(kpis.totalOrders) >= 1_000_000),
+            fullValue: formatNumber(kpis.totalOrders),
             delta: kpis.ordersGrowthPct,
             meta: 'vs prior year',
           },
           {
             label: 'Active customers',
-            value: formatNumber(kpis.totalCustomers),
+            value: formatNumber(kpis.totalCustomers, Math.abs(kpis.totalCustomers) >= 1_000_000),
+            fullValue: formatNumber(kpis.totalCustomers),
             delta: null,
             meta: `${kpis.activeBuyers} buyers${latestYear ? ` · ${kpis.newCustomers2026} new in ${latestYear}` : ''}`,
           },
           {
             label: 'Average order value',
-            value: formatCurrency(kpis.avgOrderValue),
+            value: formatCurrency(kpis.avgOrderValue, Math.abs(kpis.avgOrderValue) >= 1_000_000),
+            fullValue: formatCurrency(kpis.avgOrderValue),
             delta: kpis.aovGrowthPct,
             meta: 'vs prior year',
           },
@@ -561,27 +572,30 @@ export function OverviewPage() {
                   <Surface
                     key={card.label}
                     hover
-                    className="p-5 flex flex-col justify-between gap-4"
+                    className="p-5 flex flex-col justify-between gap-4 min-w-0 overflow-hidden"
                   >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs text-[#64748b] dark:text-[#6e7b91]">
+                    <div className="space-y-2 min-w-0">
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className="text-xs text-[#64748b] dark:text-[#6e7b91] truncate min-w-0">
                           {card.label}
                         </span>
                         {idx === 0 && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#2563eb] dark:bg-[#3b82f6]" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#2563eb] dark:bg-[#3b82f6] shrink-0" />
                         )}
                       </div>
-                      <div className="text-2xl sm:text-[28px] leading-none font-medium font-mono tabular-nums text-[#0f172a] dark:text-[#eef2f8]">
+                      <div
+                        title={card.fullValue}
+                        className="text-xl sm:text-2xl leading-tight font-medium font-mono tabular-nums text-[#0f172a] dark:text-[#eef2f8] truncate"
+                      >
                         {card.value}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs pt-2 border-t border-[#0f172a]/[0.06] dark:border-[#eef2f8]/[0.06]">
+                    <div className="flex items-center gap-2 text-xs pt-2 border-t border-[#0f172a]/[0.06] dark:border-[#eef2f8]/[0.06] min-w-0">
                       {card.delta !== null ? (
                         <>
                           <span
-                            className={`inline-flex items-center gap-1 font-mono tabular-nums font-medium ${
+                            className={`inline-flex items-center gap-1 font-mono tabular-nums font-medium shrink-0 ${
                               card.delta >= 0
                                 ? 'text-[#047857] dark:text-[#34d399]'
                                 : 'text-[#dc2626] dark:text-[#f87171]'
@@ -594,10 +608,15 @@ export function OverviewPage() {
                             )}
                             {formatPercent(card.delta)}
                           </span>
-                          <span className="text-[#64748b] dark:text-[#6e7b91]">{card.meta}</span>
+                          <span className="text-[#64748b] dark:text-[#6e7b91] truncate min-w-0">
+                            {card.meta}
+                          </span>
                         </>
                       ) : (
-                        <span className="text-[#64748b] dark:text-[#6e7b91] font-mono tabular-nums truncate">
+                        <span
+                          title={card.meta}
+                          className="text-[#64748b] dark:text-[#6e7b91] font-mono tabular-nums truncate min-w-0"
+                        >
                           {card.meta}
                         </span>
                       )}
@@ -661,11 +680,14 @@ export function OverviewPage() {
 
           {/* Primary Visual Band */}
           <section className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch stagger-2">
-            <Surface variant="elevated" className="xl:col-span-8 p-6 flex flex-col justify-between">
-              <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
-                <div>
-                  <div className="flex items-center gap-3">
-                    <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
+            <Surface
+              variant="elevated"
+              className="xl:col-span-8 p-6 flex flex-col justify-between min-w-0 overflow-hidden"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4 mb-5 min-w-0">
+                <div className="min-w-0 max-w-full">
+                  <div className="flex flex-wrap items-center gap-3 min-w-0">
+                    <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8] truncate">
                       {isRealMode
                         ? `${formatColumnHeader(realSummary?.metricColumn || 'metric')} trend`
                         : chartMetric === 'revenue'
@@ -675,8 +697,12 @@ export function OverviewPage() {
                             : 'Average order value'}
                     </h2>
                     {revenueSeries.length > 0 && (
-                      <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono tabular-nums bg-[#ebeef4] dark:bg-[#19202e] text-[#475569] dark:text-[#9aa5b8]">
-                        Peak {trajectoryStats.peakLabel}: {formatChartVal(trajectoryStats.peakValue)}
+                      <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono tabular-nums bg-[#ebeef4] dark:bg-[#19202e] text-[#475569] dark:text-[#9aa5b8] max-w-full truncate">
+                        Peak {trajectoryStats.peakLabel}:{' '}
+                        {formatChartVal(
+                          trajectoryStats.peakValue,
+                          Math.abs(trajectoryStats.peakValue) >= 1_000_000
+                        )}
                       </span>
                     )}
                   </div>
@@ -791,16 +817,16 @@ export function OverviewPage() {
             </Surface>
 
             {/* Right Breakdown Card */}
-            <Surface className="xl:col-span-4 p-6 flex flex-col justify-between">
-              <div>
-                <div className="flex items-start justify-between gap-2 mb-5">
-                  <div>
-                    <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
+            <Surface className="xl:col-span-4 p-6 flex flex-col justify-between min-w-0 overflow-hidden">
+              <div className="min-w-0">
+                <div className="flex items-start justify-between gap-2 mb-5 min-w-0">
+                  <div className="min-w-0">
+                    <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8] truncate">
                       {isRealMode
                         ? `Top ${formatColumnHeader(realSummary?.labelColumn || 'segments')}`
                         : 'Regional revenue'}
                     </h2>
-                    <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-0.5">
+                    <p className="text-xs text-[#64748b] dark:text-[#6e7b91] mt-0.5 truncate">
                       {isRealMode
                         ? `Share by ${formatColumnHeader(realSummary?.metricColumn || 'value')}`
                         : 'Share and average order value by territory'}
@@ -809,7 +835,7 @@ export function OverviewPage() {
                   <button
                     type="button"
                     onClick={() => navigate('/dashboards')}
-                    className="text-xs font-medium text-[#475569] dark:text-[#9aa5b8] hover:text-[#0f172a] dark:hover:text-[#eef2f8] whitespace-nowrap cursor-pointer transition-colors duration-150"
+                    className="text-xs font-medium text-[#475569] dark:text-[#9aa5b8] hover:text-[#0f172a] dark:hover:text-[#eef2f8] whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150"
                   >
                     Explore
                   </button>
@@ -824,16 +850,19 @@ export function OverviewPage() {
                 ) : isRealMode ? (
                   <div className="space-y-4">
                     {(realSummary?.segments ?? []).map((seg, idx) => (
-                      <div key={seg.label} className="space-y-1.5">
-                        <div className="flex items-baseline justify-between gap-2 text-xs">
-                          <span className="font-medium text-[#0f172a] dark:text-[#eef2f8] flex items-center gap-2 truncate">
-                            <span className="text-[11px] font-mono tabular-nums text-[#64748b] dark:text-[#6e7b91] w-3">
+                      <div key={seg.label} className="space-y-1.5 min-w-0">
+                        <div className="flex items-baseline justify-between gap-2 text-xs min-w-0">
+                          <span className="font-medium text-[#0f172a] dark:text-[#eef2f8] flex items-center gap-2 min-w-0 flex-1">
+                            <span className="text-[11px] font-mono tabular-nums text-[#64748b] dark:text-[#6e7b91] w-3 shrink-0">
                               {idx + 1}
                             </span>
                             <span className="truncate">{seg.label}</span>
                           </span>
-                          <span className="font-mono tabular-nums font-medium text-[#0f172a] dark:text-[#eef2f8]">
-                            {formatChartVal(seg.value)}
+                          <span
+                            title={formatChartVal(seg.value, false)}
+                            className="font-mono tabular-nums font-medium text-[#0f172a] dark:text-[#eef2f8] shrink-0"
+                          >
+                            {formatChartVal(seg.value, Math.abs(seg.value) >= 1_000_000)}
                           </span>
                         </div>
                         <div className="w-full h-1.5 rounded-full bg-[#ebeef4] dark:bg-[#19202e] overflow-hidden">
@@ -864,16 +893,16 @@ export function OverviewPage() {
                       const rev = Number(r.revenue) || 0;
                       const share = totalRegionalRev > 0 ? (rev / totalRegionalRev) * 100 : 0;
                       return (
-                        <div key={r.region} className="space-y-1.5">
-                          <div className="flex items-baseline justify-between gap-2 text-xs">
-                            <span className="font-medium text-[#0f172a] dark:text-[#eef2f8] flex items-center gap-2">
-                              <span className="text-[11px] font-mono tabular-nums text-[#64748b] dark:text-[#6e7b91] w-3">
+                        <div key={r.region} className="space-y-1.5 min-w-0">
+                          <div className="flex items-baseline justify-between gap-2 text-xs min-w-0">
+                            <span className="font-medium text-[#0f172a] dark:text-[#eef2f8] flex items-center gap-2 min-w-0 flex-1">
+                              <span className="text-[11px] font-mono tabular-nums text-[#64748b] dark:text-[#6e7b91] w-3 shrink-0">
                                 {idx + 1}
                               </span>
-                              <span>{r.region}</span>
+                              <span className="truncate">{r.region}</span>
                             </span>
-                            <span className="font-mono tabular-nums font-medium text-[#0f172a] dark:text-[#eef2f8]">
-                              {formatCurrency(rev)}
+                            <span className="font-mono tabular-nums font-medium text-[#0f172a] dark:text-[#eef2f8] shrink-0">
+                              {formatCurrency(rev, Math.abs(rev) >= 1_000_000)}
                             </span>
                           </div>
                           <div className="w-full h-1.5 rounded-full bg-[#ebeef4] dark:bg-[#19202e] overflow-hidden">
@@ -888,12 +917,12 @@ export function OverviewPage() {
                               }}
                             />
                           </div>
-                          <div className="flex items-center justify-between text-xs text-[#64748b] dark:text-[#6e7b91] font-mono tabular-nums">
-                            <span>
+                          <div className="flex items-center justify-between gap-2 text-xs text-[#64748b] dark:text-[#6e7b91] font-mono tabular-nums min-w-0">
+                            <span className="truncate min-w-0">
                               {r.customers} accounts · {r.orders} orders · AOV{' '}
                               {formatCurrency(r.avg_order_value)}
                             </span>
-                            <span>{share.toFixed(1)}%</span>
+                            <span className="shrink-0">{share.toFixed(1)}%</span>
                           </div>
                         </div>
                       );
@@ -906,7 +935,7 @@ export function OverviewPage() {
 
           {/* Secondary Strip: Live Table + Recent Inquiries */}
           <section className="grid grid-cols-1 xl:grid-cols-12 gap-4 stagger-3">
-            <Surface className="xl:col-span-7 p-6">
+            <Surface className="xl:col-span-7 p-6 min-w-0 overflow-hidden">
               <div className="flex items-center justify-between gap-3 mb-4">
                 <div>
                   <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
@@ -1028,7 +1057,7 @@ export function OverviewPage() {
               )}
             </Surface>
 
-            <Surface className="xl:col-span-5 p-6">
+            <Surface className="xl:col-span-5 p-6 min-w-0 overflow-hidden">
               <div className="flex items-center justify-between gap-3 mb-4">
                 <div>
                   <h2 className="text-base font-medium text-[#0f172a] dark:text-[#eef2f8]">
@@ -1115,9 +1144,9 @@ export function OverviewPage() {
                     key={q}
                     type="button"
                     onClick={() => navigate(`/analyst?q=${encodeURIComponent(q)}`)}
-                    className="p-3 text-left flex items-center justify-between gap-2 text-xs rounded-lg border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] bg-[#f4f6f9] dark:bg-[#0b0e16] hover:border-[#0f172a]/[0.18] dark:hover:border-[#eef2f8]/[0.18] text-[#0f172a] dark:text-[#eef2f8] transition-colors duration-150 cursor-pointer group"
+                    className="p-3 text-left flex items-center justify-between gap-2 text-xs rounded-lg border border-[#0f172a]/[0.08] dark:border-[#eef2f8]/[0.08] bg-[#f4f6f9] dark:bg-[#0b0e16] hover:border-[#0f172a]/[0.18] dark:hover:border-[#eef2f8]/[0.18] text-[#0f172a] dark:text-[#eef2f8] transition-colors duration-150 cursor-pointer group min-w-0 overflow-hidden"
                   >
-                    <span className="truncate">{q}</span>
+                    <span className="truncate min-w-0">{q}</span>
                     <ArrowUpRight
                       className="w-4 h-4 text-[#64748b] dark:text-[#6e7b91] group-hover:text-[#2563eb] dark:group-hover:text-[#3b82f6] shrink-0 transition-colors duration-150"
                       strokeWidth={1.5}

@@ -435,6 +435,17 @@ function toNum(v: unknown): number | null {
   return null;
 }
 
+function formatCompactMeta(val: number): string {
+  if (!Number.isFinite(val)) return '0';
+  if (Math.abs(val) >= 1_000_000) {
+    return new Intl.NumberFormat('en-US', {
+      notation: 'compact',
+      maximumFractionDigits: 2,
+    }).format(val);
+  }
+  return val.toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+
 export function buildRealDatasetDashboardSummary(dataset: RealDatasetRecord) {
   const { columns, rows } = dataset;
   const analysis = computeStatisticalAnalysis(columns, rows);
@@ -453,7 +464,7 @@ export function buildRealDatasetDashboardSummary(dataset: RealDatasetRecord) {
       label: 'Total records',
       value: rows.length,
       format: 'number' as const,
-      meta: `${columns.length} columns · ${dataset.sourceLabel}`,
+      meta: `${columns.length} cols · ${dataset.sourceLabel}`,
     },
     ...(primaryStat
       ? [
@@ -465,7 +476,7 @@ export function buildRealDatasetDashboardSummary(dataset: RealDatasetRecord) {
               : /(pct|percent|rate|change)/i.test(primaryStat.column)
                 ? ('percent' as const)
                 : ('number' as const),
-            meta: `Avg ${primaryStat.mean.toLocaleString('en-US', { maximumFractionDigits: 2 })}`,
+            meta: `Avg ${formatCompactMeta(primaryStat.mean)}`,
           },
         ]
       : []),
@@ -479,7 +490,7 @@ export function buildRealDatasetDashboardSummary(dataset: RealDatasetRecord) {
               : /(pct|percent|rate|change)/i.test(secondStat.column)
                 ? ('percent' as const)
                 : ('number' as const),
-            meta: `Peak ${secondStat.topLabel}: ${secondStat.max.toLocaleString('en-US', { maximumFractionDigits: 2 })}`,
+            meta: `Peak ${secondStat.topLabel}: ${formatCompactMeta(secondStat.max)}`,
           },
         ]
       : []),

@@ -3,6 +3,12 @@ import autoTable from 'jspdf-autotable';
 
 export function formatCurrency(value: number, compact = false): string {
   if (!Number.isFinite(value)) return '$0.00';
+  if (compact && Math.abs(value) >= 1_000_000_000_000) {
+    return `$${(value / 1_000_000_000_000).toFixed(2)}T`;
+  }
+  if (compact && Math.abs(value) >= 1_000_000_000) {
+    return `$${(value / 1_000_000_000).toFixed(2)}B`;
+  }
   if (compact && Math.abs(value) >= 1_000_000) {
     return `$${(value / 1_000_000).toFixed(2)}M`;
   }
@@ -19,6 +25,12 @@ export function formatCurrency(value: number, compact = false): string {
 
 export function formatNumber(value: number, compact = false): string {
   if (!Number.isFinite(value)) return '0';
+  if (compact && Math.abs(value) >= 1_000_000_000_000) {
+    return `${(value / 1_000_000_000_000).toFixed(2)}T`;
+  }
+  if (compact && Math.abs(value) >= 1_000_000_000) {
+    return `${(value / 1_000_000_000).toFixed(2)}B`;
+  }
   if (compact && Math.abs(value) >= 1_000_000) {
     return `${(value / 1_000_000).toFixed(1)}M`;
   }
@@ -47,8 +59,8 @@ export function formatCellValue(col: string, val: unknown): string {
   if (typeof val === 'number') {
     if (!Number.isFinite(val)) return '—';
     const lower = String(col ?? '').toLowerCase();
-    if (/(revenue|amount|sales|price|cost|profit|aov|spend|value|gross)/i.test(lower)) {
-      return formatCurrency(val);
+    if (/(revenue|amount|sales|price|cost|profit|aov|spend|value|gross|usd|cap|volume|gdp)/i.test(lower)) {
+      return formatCurrency(val, Math.abs(val) >= 1_000_000_000);
     }
     if (/(pct|percent|rate|share|growth|margin_pct)/i.test(lower)) {
       return `${val.toFixed(1)}%`;
